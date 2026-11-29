@@ -9,7 +9,7 @@ export function CrmConnectionStatus({workspace,account}:{workspace:string;accoun
  const {locale}=useApp(),ru=locale==='ru';
  const [revision,setRevision]=useState(0);
  const [result,setResult]=useState<{revision:number;status:{connected:boolean;reason:string;last:string|null}}|null>(null);
- const status=result?.status;
+ const status=result?.revision===revision?result.status:undefined;
  useEffect(()=>{
   const controller=new AbortController();let active=true;
   void (async()=>{try{
@@ -22,13 +22,13 @@ export function CrmConnectionStatus({workspace,account}:{workspace:string;accoun
  },[workspace,account,revision]);
  useEffect(()=>onForegroundRefresh(()=>setRevision(value=>value+1),60000),[]);
  useEffect(()=>subscribeJournalChanges(workspace,account,()=>setRevision(value=>value+1)),[workspace,account]);
- const green=status?.connected===true,color=!status?'#70857c':green?'#16714e':'#a34242';
- const title=!status?(ru?'Проверяем связь с CRM…':'Checking CRM connection…'):green?(ru?'CRM подключена':'CRM connected'):status.reason==='unavailable'?(ru?'Связь с CRM не подтверждена':'CRM connection could not be verified'):(ru?'CRM не подключена':'CRM disconnected');
- return <Pressable accessibilityRole="button" accessibilityLabel={`${title}. ${ru?'Проверить снова':'Check again'}`} onPress={()=>setRevision(value=>value+1)} style={{padding:12,borderRadius:11,borderWidth:1,borderColor:!status?'#dfe9e3':green?'#c5dfd0':'#f1caca',backgroundColor:!status?'#f4f7f5':green?'#e4f5ec':'#fceeee',gap:5}}>
+ const ready=status?.connected===true,color=!status?'#52645d':ready?'#795610':'#a34242';
+ const title=!status?(ru?'Проверяем связь с CRM…':'Checking CRM connection…'):ready?(ru?'Приём из CRM настроен. Полнота не проверена':'Nestwise can receive CRM events. Completeness not verified'):status.reason==='unavailable'?(ru?'Связь с CRM не подтверждена':'CRM connection could not be verified'):(ru?'CRM не подключена':'CRM disconnected');
+ return <Pressable accessibilityRole="button" accessibilityLabel={`${title}. ${ru?'Проверить снова':'Check again'}`} onPress={()=>setRevision(value=>value+1)} style={{padding:12,borderRadius:11,borderWidth:1,borderColor:!status?'#dfe9e3':ready?'#ead29a':'#f1caca',backgroundColor:!status?'#f4f7f5':ready?'#fdf4df':'#fceeee',gap:5}}>
   <View style={{flexDirection:'row',alignItems:'center',gap:8}}><View style={{width:8,height:8,borderRadius:4,backgroundColor:color}}/><Text accessibilityLiveRegion="polite" style={{fontSize:12,fontWeight:'700',color}}>{title}</Text></View>
-  {status?.last&&<Text style={{fontSize:12,fontWeight:'600',color}}>{ru?'Последний обмен с CRM: ':'Last CRM exchange: '}{localDateTime(status.last,locale)}</Text>}
+  {status?.last&&<Text style={{fontSize:12,fontWeight:'600',color}}>{ru?'Последнее полученное событие: ':'Last received event: '}{localDateTime(status.last,locale)}</Text>}
   <Text style={{fontSize:11,color}}>{ru?'Время Индианаполиса':'Indianapolis time'}</Text>
   {status?.reason==='key_unavailable'&&<Text style={{fontSize:11,color}}>{ru?'Ключ подключения недоступен или срок действия истёк.':'Connection key is unavailable or expired.'}</Text>}
-  {green&&<Text style={{fontSize:11,color}}>{ru?'Приём событий включён. Нажмите для повторной проверки.':'Event reception enabled. Tap to check again.'}</Text>}
+  {status&&<Text style={{fontSize:11,color}}>{ru?'Настройка связи не подтверждает доставку всех платежей и возвратов.':'Connection status does not confirm delivery of every payment and refund.'}</Text>}
  </Pressable>;
 }
