@@ -12,7 +12,7 @@ import {parseManualDetail,type ManualDetail} from '../domain/manual-operation';
 import {saveReceiptOriginal} from '../receipt-file';
 import {OrderPartsResult} from './OrderPartsResult';
 const kinds:Record<SourceEvent['kind'],MessageKey>={
-  'job.payment_recorded':'eventPayment','job.part_cost_recorded':'eventPart','job.customer_refund_issued':'eventRefund',
+  'job.payment_recorded':'eventPayment','job.payment_entry_reversed':'eventPaymentReversal','job.part_cost_recorded':'eventPart','job.customer_refund_issued':'eventRefund',
   'job.supplier_credit_received':'eventCredit','job.cost_corrected':'eventCorrection',
   'job.processor_fee_recorded':'provenanceFee','job.processor_fee_refunded':'provenanceFeeRefund',
   'job.financials_finalized':'provenanceFinalized','job.reopened':'provenanceReopened','job.voided':'provenanceVoided',
