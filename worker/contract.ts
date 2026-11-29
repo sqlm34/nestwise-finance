@@ -1,5 +1,5 @@
 export const eventTypes = [
-  'job.payment_recorded', 'job.part_cost_recorded', 'job.customer_refund_issued',
+  'job.payment_recorded', 'job.payment_entry_reversed', 'job.part_cost_recorded', 'job.customer_refund_issued',
   'job.supplier_credit_received', 'job.cost_corrected', 'job.processor_fee_recorded',
   'job.processor_fee_refunded', 'job.financials_finalized', 'job.reopened', 'job.voided',
 ] as const;
@@ -29,7 +29,7 @@ export function validateEvent(value: unknown): CrmEvent {
     || !eventTypes.includes(e.type as CrmEvent['type']) || !utcDate(e.occurred_at)
     || (e.paid_at !== null && !utcDate(e.paid_at))) throw new Error('invalid_contract');
   const assertion = ['job.financials_finalized', 'job.reopened', 'job.voided'].includes(e.type as string);
-  const referenced = ['job.customer_refund_issued', 'job.supplier_credit_received', 'job.cost_corrected', 'job.processor_fee_refunded'].includes(e.type as string);
+  const referenced = ['job.payment_entry_reversed', 'job.customer_refund_issued', 'job.supplier_credit_received', 'job.cost_corrected', 'job.processor_fee_refunded'].includes(e.type as string);
   const allowed = [...required];
   if (!assertion) {
     allowed.push('amount_cents');

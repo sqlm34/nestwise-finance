@@ -62,12 +62,12 @@ before(async () => {
     await db.exec(readFileSync('db/migrations/0018_statement_periods.sql','utf8'));
     await db.exec(readFileSync('db/migrations/0019_cash_basis_reads.sql','utf8'));
     await db.exec(readFileSync('db/migrations/0020_accountant_reports.sql','utf8'));
-    for(const name of ['0021_parts_register.sql','0022_statement_handoff.sql','0023_purchase_search.sql','0024_receipt_statement_categories.sql','0025_crm_status.sql','0026_personal_bank_feed.sql','0027_bank_sync_cadence.sql','0028_personal_documents.sql','0029_receipt_item_classifications.sql'])await db.exec(readFileSync('db/migrations/'+name,'utf8'));
+    for(const name of ['0021_parts_register.sql','0022_statement_handoff.sql','0023_purchase_search.sql','0024_receipt_statement_categories.sql','0025_crm_status.sql','0026_personal_bank_feed.sql','0027_bank_sync_cadence.sql','0028_personal_documents.sql','0029_receipt_item_classifications.sql','0030_crm_payment_entry_reversal.sql'])await db.exec(readFileSync('db/migrations/'+name,'utf8'));
   }
   else {
     const { migrate }=require('../scripts/migrate.cjs');
     await migrate(db); await migrate(db);
-    assert.equal((await sql('SELECT count(*)::int n FROM public.nestwise_schema_migrations'))[0].n,29);
+    assert.equal((await sql('SELECT count(*)::int n FROM public.nestwise_schema_migrations'))[0].n,30);
   }
   await sql('INSERT INTO nestwise.workspaces VALUES ($1,$2,$3),($4,$5,$6)', [workspace,'LLC test','business',otherWorkspace,'Family test','family']);
   await sql('INSERT INTO nestwise.financial_accounts(id,workspace_id,name) VALUES ($1,$2,$3),($4,$5,$6)', [account,workspace,'Clearing test',otherAccount,otherWorkspace,'Private test']);
@@ -571,4 +571,23 @@ test('PostgreSQL serializes competing stock usage without negative inventory or 
   assert.equal((await sql('SELECT state FROM nestwise.parts_current WHERE lot_id=$1',[lot]))[0].state.used,1);
   assert.equal((await sql('SELECT count(*)::int n FROM nestwise.journal_transactions'))[0].n,before);
  }finally{await Promise.all(clients.map(c=>c.end()));}
+});
+
+
+test('a payment entry reversal offsets the original without a refund or a bank candidate',async()=>{
+  const order='corrected-check', date={occurred_at:'2026-11-23T12:00:00Z',paid_at:'2026-11-23T12:00:00Z'};
+  const paid=money(order,1,'job.payment_recorded',43500,{...date,source_fact_id:'offline:'+randomUUID()});
+  const correction=money(order,2,'job.payment_entry_reversed',43500,{...date,reference_event_id:paid.source_event_id});
+  const first=money(order,3,'job.payment_recorded',28500,date), second=money(order,4,'job.payment_recorded',15000,date);
+  const done=assertion(order,5,'job.financials_finalized',{totals:{payments_cents:43500,refunds_cents:0,parts_net_cents:0,fees_net_cents:0}});
+  for(const event of [paid,correction,correction,first,second,done]) await accept(event);
+  assert.deepEqual(await totals(order),{clearing:43500,receipts:-43500});
+  assert.equal((await sql('select status from nestwise.source_events where source_event_id=$1',[done.source_event_id]))[0].status,'asserted');
+  const candidates=(await sql('select nestwise.user_reconciliation_candidates($1,$2,$3,$4,$5) result',
+    ['test-owner',workspace,account,'2026-11-23','2026-11-23']))[0].result.entries;
+  assert.deepEqual(candidates.filter(e=>e.source_order_id===order).map(e=>e.source_event_id).sort(),
+    [first.source_event_id,second.source_event_id].sort());
+  const rejected=money(order,6,'job.customer_refund_issued',43500,{...date,reference_event_id:paid.source_event_id});
+  await accept(rejected);
+  assert.equal((await sql('select error_code from nestwise.source_events where source_event_id=$1',[rejected.source_event_id]))[0].error_code,'payment_already_adjusted');
 });
