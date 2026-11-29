@@ -65,7 +65,8 @@
   "overrides": {
     "@expo/cli": {
       "zod": "4.6.7"
-    }
+    },
+    "node-forge": "1.4.4"
   },
   "private": true
 }
