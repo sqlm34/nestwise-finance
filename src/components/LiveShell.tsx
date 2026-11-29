@@ -45,8 +45,8 @@ export function LiveShell({children,access,selected,title,navigation,onSelect,on
       <Text style={styles.muted}>{locale==='ru'?'Единая финансовая система':'Finance that stays in sync'}</Text>
      </View>
      {access&&selected&&!wide&&<View style={{alignItems:'flex-start'}}><Button label={`${selected.name} ▾`} onPress={()=>setAccounts(true)}/></View>}
-     {children}
      {selected&&space?.kind==='business'&&<CrmConnectionStatus key={`${selected.workspace}:${selected.account}`} workspace={selected.workspace} account={selected.account}/>}
+     {children}
     </ScrollView>
    </View>
   </View>
