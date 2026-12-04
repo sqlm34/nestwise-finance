@@ -1,3 +1,4 @@
+import {BrandMark} from './BrandMark';
 import {AccountChoices} from './AccountChoices';
 import {accountChoices} from '../domain/account-choices';
 import {CrmConnectionStatus} from './CrmConnectionStatus';
@@ -17,7 +18,7 @@ export function LiveShell({children,access,selected,title,navigation,onSelect,on
  const [menu,setMenu]=useState(false);const [accounts,setAccounts]=useState(false);const wide=width>720;
  const space=access?.workspaces.find(w=>w.id===selected?.workspace);
  const sidebar=<View style={{paddingHorizontal:13,paddingVertical:25,gap:0,flex:1,backgroundColor:'#fff'}}>
-  <View style={{flexDirection:'row',alignItems:'center',gap:9,marginHorizontal:10,marginBottom:32}}><View style={{width:36,height:36,borderRadius:11,backgroundColor:colors.green,alignItems:'center',justifyContent:'center'}}><Text style={{color:'#fff',fontSize:25,fontWeight:'800'}}>n</Text></View><Text style={{color:colors.ink,fontSize:25,fontWeight:'800',letterSpacing:-1.4}}>nestwise</Text>{!wide&&<Pressable accessibilityRole="button" accessibilityLabel={t('close')} onPress={()=>setMenu(false)} style={{marginLeft:'auto',padding:10}}><X size={20} color={colors.ink}/></Pressable>}</View>
+  <View style={{flexDirection:'row',alignItems:'center',gap:9,marginHorizontal:10,marginBottom:32}}><BrandMark/><Text style={{color:colors.ink,fontSize:25,fontWeight:'800',letterSpacing:-1.4}}>nestwise</Text>{!wide&&<Pressable accessibilityRole="button" accessibilityLabel={t('close')} onPress={()=>setMenu(false)} style={{marginLeft:'auto',padding:10}}><X size={20} color={colors.ink}/></Pressable>}</View>
   <ScrollView style={{flex:1}} contentContainerStyle={{paddingBottom:24}}>
   <Text style={[styles.label,{marginHorizontal:10,marginBottom:8,color:'#9aaca4'}]}>{locale==='ru'?'ПРОСТРАНСТВА':'SPACES'}</Text>
   {access?.workspaces.map(w=><NavigationItem key={w.id} label={w.name} disabled={busy} selected={selected?.workspace===w.id}
@@ -33,6 +34,7 @@ export function LiveShell({children,access,selected,title,navigation,onSelect,on
     <View style={{minHeight:wide?72:62,flexDirection:'row',alignItems:'center',gap:12,backgroundColor:'#fff',paddingHorizontal:wide?30:15,borderBottomWidth:1,borderColor:colors.line}}>
      <View style={{flexDirection:'row',alignItems:'center',gap:12,flex:1}}>
       {access&&!wide&&<Pressable accessibilityRole="button" accessibilityLabel={t('menu')} onPress={()=>setMenu(true)} style={{padding:10}}><Menu size={23} color={colors.ink}/></Pressable>}
+      {(!wide||!access)&&<BrandMark size={32}/>}
       <Text numberOfLines={1} style={[styles.muted,{flex:1}]}>{space?`${space.name} / ${title}`:'nestwise'}</Text>
      </View>
      {access&&selected&&wide&&<View><Badge>{locale==='ru'?'Рабочий аккаунт':'Live account'}</Badge></View>}

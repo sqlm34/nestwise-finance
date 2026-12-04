@@ -4,6 +4,7 @@ import {SafeAreaView} from 'react-native-safe-area-context';
 import {router} from 'expo-router';
 import {apiURL} from '../auth/client';
 import {Button,Card,Notice,styles,colors} from '../components/ui';
+import {BrandMark} from '../components/BrandMark';
 import {useApp} from '../state';
 
 export default function Activate() {
@@ -27,7 +28,7 @@ export default function Activate() {
   }
   return <SafeAreaView style={{flex:1,backgroundColor:colors.bg}}>
     <ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={{padding:24,gap:20,maxWidth:650,width:'100%',alignSelf:'center'}}>
-      <View style={styles.between}><Text style={styles.title}>nestwise</Text><Button label={locale==='ru'?'EN':'RU'} onPress={()=>setLocale(locale==='ru'?'en':'ru')}/></View>
+      <View style={styles.between}><View style={[styles.row,{gap:9}]}><BrandMark/><Text style={styles.title}>nestwise</Text></View><Button label={locale==='ru'?'EN':'RU'} onPress={()=>setLocale(locale==='ru'?'en':'ru')}/></View>
       <Card><Text accessibilityRole="header" style={styles.title}>{t('inviteTitle')}</Text>
         {email ? <Notice text={`${t('inviteSuccess')} ${email}`}/> : <>
           <Text style={styles.muted}>{t('inviteHint')}</Text>
