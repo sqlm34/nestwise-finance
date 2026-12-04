@@ -2,7 +2,8 @@ import React, { useState } from 'react';
 import { Modal, Pressable, ScrollView, Text, View, useWindowDimensions } from 'react-native';
 import { router, usePathname } from 'expo-router';
 import { SafeAreaView } from 'react-native-safe-area-context';
-import { ArrowLeftRight, Building2, ChevronRight, CircleHelp, FileText, House, LayoutDashboard, Leaf, Link2, Menu, Settings2, ShieldCheck, Tags, UserRound, Users, X } from 'lucide-react-native';
+import { ArrowLeftRight, Building2, ChevronRight, CircleHelp, FileText, House, LayoutDashboard, Link2, Menu, Settings2, ShieldCheck, Tags, UserRound, Users, X } from 'lucide-react-native';
+import { BrandMark } from './BrandMark';
 import { useApp } from '../state';
 import { workspaceIds } from '../data/demo';
 import { colors, styles, Badge, Notice } from './ui';
@@ -23,7 +24,7 @@ export function Shell({ children, title, actions }: { children: React.ReactNode;
   const [menu, setMenu] = useState(false);
   const sidebar = <View style={{ flex: 1, backgroundColor: '#fff', padding: 22, gap: 24 }}>
     <View style={[styles.row, { paddingVertical: 10 }]}>
-      <View style={{ backgroundColor: colors.green, borderRadius: 12, padding: 9 }}><Leaf size={23} color="white" /></View>
+      <BrandMark size={41} />
       <Text style={{ fontSize: 27, fontWeight: '700', letterSpacing: -1.1, color: colors.ink }}>nestwise</Text>
       {!wide && <Pressable accessibilityRole="button" accessibilityLabel={t('close')} onPress={() => setMenu(false)} style={{ padding: 12, marginLeft: 'auto' }}><X size={22} color={colors.ink} /></Pressable>}
     </View>
