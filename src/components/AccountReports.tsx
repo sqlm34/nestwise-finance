@@ -1,3 +1,5 @@
+import {useScreenRefresh} from '../screen-refresh';
+import {coalesceRead} from '../domain/screen-refresh';
 import {localToday} from '../domain/local-time';
 import {PartsRegister} from './PartsRegister';
 import React,{useEffect,useRef,useState} from 'react';
@@ -25,9 +27,10 @@ export function AccountReports({workspace,account,canWrite,onSessionExpired,pers
  const report=result?.request===request?result.report:null,loading=!report&&!error;let invalid=false;try{validatePeriod(period);}catch{invalid=true;}
  const refresh=()=>{setEdit(null);setPending(null);setError('');setPage(0);setRequest(r=>({period,id:null,revision:r.revision+1}));};
  useEffect(()=>{alive.current=true;return()=>{alive.current=false;};},[]);
- useEffect(()=>{
+ const subscribe=useScreenRefresh();
+  useEffect(()=>{
   const controller=new AbortController();let active=true;
-  void(async()=>{try{
+  const read=coalesceRead(async()=>{try{
    const path=request.id?`${base}/snapshots/${request.id}`:`${base}?${new URLSearchParams(request.period)}`;
    const responses=await Promise.all([authenticatedFetch(path,controller.signal),authenticatedFetch(`${base}/snapshots`,controller.signal)]);
    if(!active)return;if(responses.some(r=>r.status===401)){onSessionExpired();return;}
@@ -35,8 +38,8 @@ export function AccountReports({workspace,account,canWrite,onSessionExpired,pers
    const parsed=parseReport(await responses[0].json()),list=await responses[1].json();
    if(parsed.data.workspace!==workspace||parsed.data.account!==account||!Array.isArray(list))throw new Error();
    if(active){setResult({request,report:parsed});setSaved(list);setError('');}
-  }catch{if(active)setError('load');}})();return()=>{active=false;controller.abort();};
- },[base,request,workspace,account,onSessionExpired]);
+  }catch{if(active)setError('load');}});void read();const unsubscribe=subscribe?.(read);return()=>{active=false;unsubscribe?.();controller.abort();};
+ },[base,request,workspace,account,onSessionExpired,subscribe]);
  async function send(){if(!pending||lock.current)return;lock.current=true;setSending(true);setError('');
   try{const response=await authenticatedPost(base+pending.path,pending.body);if(!alive.current)return;if(response.status===401){onSessionExpired();return;}
    if(response.status===409){setError('conflict');return;}if(!response.ok)throw new Error();

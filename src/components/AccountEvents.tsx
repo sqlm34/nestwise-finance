@@ -1,3 +1,5 @@
+import {useScreenRefresh} from '../screen-refresh';
+import {coalesceRead} from '../domain/screen-refresh';
 import React,{useEffect,useState} from 'react';
 import {ActivityIndicator,Text,View} from 'react-native';
 import {Button,Card,Notice,SearchField,styles,colors} from './ui';
@@ -20,9 +22,10 @@ export function AccountEvents({workspace,account,name,currency,onSessionExpired}
   const dirty=status!==request.status||query!==request.query;
   let invalid=false;try{parseEventParams(new URLSearchParams({status,q:query}));}catch{invalid=true;}
   const restart=(nextStatus:EventStatus,nextQuery:string)=>setRequest(current=>({status:nextStatus,query:nextQuery,cursors:[null],revision:current.revision+1}));
+  const subscribe=useScreenRefresh();
   useEffect(()=>{
     const controller=new AbortController();let active=true;
-    (async()=>{try{
+    const read=coalesceRead(async()=>{try{
       const params=new URLSearchParams({status:request.status,q:request.query});
       const cursor=request.cursors.at(-1);if(cursor)params.set('cursor',cursor);
       const response=await authenticatedFetch(`/v1/user/workspaces/${workspace}/accounts/${account}/events?${params}`,controller.signal);
@@ -30,9 +33,9 @@ export function AccountEvents({workspace,account,name,currency,onSessionExpired}
       if(response.status===401){onSessionExpired();return;}
       if(!response.ok){setResult({request,data:null,error:response.status===404?'journalAccessLost':response.status===400?'eventsRestart':'journalUnavailable'});return;}
       const page=parseEventsPage(await response.json());if(active)setResult({request,data:page,error:null});
-    }catch{if(active)setResult({request,data:null,error:'journalUnavailable'});}})();
-    return()=>{active=false;controller.abort();};
-  },[workspace,account,request,onSessionExpired]);
+    }catch{if(active)setResult({request,data:null,error:'journalUnavailable'});}});void read();const unsubscribe=subscribe?.(read);
+    return()=>{active=false;unsubscribe?.();controller.abort();};
+  },[workspace,account,request,onSessionExpired,subscribe]);
   if(selected)return <JournalDetail key={`${selected.kind}:${selected.id}`} workspace={workspace} account={account} name={name} currency={currency}
     transaction={selected.kind==='journal'?selected.id:undefined} event={selected.kind==='event'?selected.id:undefined}
     onOpen={openJournal} onSessionExpired={onSessionExpired} backLabel="eventsBack"

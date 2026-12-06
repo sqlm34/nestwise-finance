@@ -1,3 +1,4 @@
+import {useScreenRefresh} from '../screen-refresh';
 import React,{useEffect,useState} from 'react';
 import {ActivityIndicator,Text,View} from 'react-native';
 import {authenticatedFetch} from '../auth/client';
@@ -15,21 +16,25 @@ export function PersonalBankFeed({workspace,account,onSessionExpired,allowAppUpd
  const {locale}=useApp(),ru=locale==='ru';const [period,setPeriod]=useState(()=>periodPreset('month'));
  const [chart,setChart]=useState(false);
  const [feed,setFeed]=useState<Feed|null>(null),[error,setError]=useState(false),[revision,setRevision]=useState(0);
- useEffect(()=>{
-  const controller=new AbortController();let active=true,inFlight=false;
-  const refresh=async()=>{
-   if(inFlight)return;inFlight=true;
+ const subscribe=useScreenRefresh();
+  useEffect(()=>{
+  const controller=new AbortController();let active=true;
+  const read=async()=>{
+
    try{
     const response=await authenticatedFetch(`/v1/user/workspaces/${workspace}/accounts/${account}/bank-feed?from=${period.from}&to=${period.to}`,controller.signal);
     if(!active)return;if(response.status===401){onSessionExpired();return;}if(!response.ok)throw Error();
     const value=await response.json() as Feed;
     if(!Array.isArray(value.rows)||value.rows.some(r=>typeof r.cents!=='string'||! /^-?\d+$/.test(r.cents)||typeof r.name!=='string'||r.currency!=='USD'))throw Error();
     if(active){setFeed(value);setError(false);}
-   }catch{if(active)setError(true);}finally{inFlight=false;}
+   }catch{if(active)setError(true);}
   };
-  void refresh();const stop=onForegroundRefresh(()=>void refresh(),60_000);
-  return()=>{active=false;controller.abort();stop();};
- },[workspace,account,period.from,period.to,revision,onSessionExpired]);
+  let pending:Promise<void>|undefined;
+    const refresh=()=>pending??=read().finally(()=>{pending=undefined;});
+    const unsubscribe=subscribe?.(()=>refresh());
+    void refresh();const stop=onForegroundRefresh(()=>void refresh(),60_000);
+  return()=>{active=false;unsubscribe?.();controller.abort();stop();};
+ },[workspace,account,period.from,period.to,revision,onSessionExpired,subscribe]);
  const shift=(amount:number)=>{setFeed(null);const date=new Date(period.from+'T12:00:00Z');date.setUTCMonth(date.getUTCMonth()+amount);setPeriod(periodPreset('month',date));};
  const connection=feed?.connection;
  if(chart)return <PersonalExpenseChart workspace={workspace} account={account} onClose={()=>setChart(false)} onSessionExpired={onSessionExpired}/>;

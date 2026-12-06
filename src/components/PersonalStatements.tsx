@@ -1,3 +1,5 @@
+import {useScreenRefresh} from '../screen-refresh';
+import {coalesceRead} from '../domain/screen-refresh';
 import React,{useEffect,useRef,useState} from 'react';
 import {Text,TextInput,View} from 'react-native';
 import {randomUUID} from 'expo-crypto';
@@ -27,7 +29,8 @@ export function PersonalStatements({workspace,account,name,canWrite,onSessionExp
  useEffect(()=>{alive.current=true;return()=>{alive.current=false;};},[]);
  async function json(r:Response){if(r.status===401){onSessionExpired();throw Error();}const v=await r.json();if(!r.ok)throw Error(v.error);return v;}
  async function reload(){const v=await json(await authenticatedFetch(path));if(!Array.isArray(v.documents))throw Error();if(alive.current){setDocs(v.documents);setOcr(v.ocr===true);}}
- useEffect(()=>{let active=true;void authenticatedFetch(path).then(json).then(v=>{if(active){setDocs(v.documents);setOcr(v.ocr===true);}}).catch(()=>{if(active)setError(ru?'Не удалось загрузить архив.':'Could not load the archive.');});return()=>{active=false;};},[path,ru,onSessionExpired]); // eslint-disable-line react-hooks/exhaustive-deps
+ const subscribe=useScreenRefresh();
+ useEffect(()=>{let active=true;const controller=new AbortController();const read=coalesceRead(()=>authenticatedFetch(path,controller.signal).then(json).then(v=>{if(active){setDocs(v.documents);setOcr(v.ocr===true);}}).catch(()=>{if(active)setError(ru?'Не удалось загрузить архив.':'Could not load the archive.');}));void read();const unsubscribe=subscribe?.(read);return()=>{active=false;unsubscribe?.();controller.abort();};},[path,ru,onSessionExpired,subscribe]); // eslint-disable-line react-hooks/exhaustive-deps
  async function action(task:()=>Promise<void>){if(sending.current)return;sending.current=true;setBusy(true);setError('');setNotice('');try{await task();}catch(e){if(alive.current)setError(e instanceof Error&&e.message==='ocr_rate_limited'?(ru?'Лимит распознавания: попробуйте позже. Исходный PDF сохранён.':'Recognition limit reached. Try later. Your original PDF is saved.'):(ru?'Не удалось завершить обработку. Если PDF уже загружен, повторно выбирать файл не нужно — нажмите «Обработать PDF».':'Processing did not finish. If your PDF is uploaded, use Process PDF without selecting the file again.'));}finally{sending.current=false;if(alive.current){setBusy(false);setProgress('');}}}
  function fill(d:PdfStatement){setBankRows([]);setBankMask('');setDraft(d);setAmounts(d.rows.map(r=>decimal(r.cents)));setOpening(decimal(d.opening_cents));setClosing(decimal(d.closing_cents));setPage(0);}
  function open(d:Stored){setSelected(d);fill(d.data?parsePdfStatement(d.data):empty());setRecognized(!!d.data);setEditing(false);setPending(null);setError('');setNotice('');}

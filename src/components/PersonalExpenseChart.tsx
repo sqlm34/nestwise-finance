@@ -1,3 +1,5 @@
+import {useScreenRefresh} from '../screen-refresh';
+import {coalesceRead} from '../domain/screen-refresh';
 import React,{useEffect,useState} from 'react';
 import {ActivityIndicator,Text,View} from 'react-native';
 import Svg,{Path} from 'react-native-svg';
@@ -14,14 +16,15 @@ export function PersonalExpenseChart({workspace,account,onClose,onSessionExpired
  const [result,setResult]=useState<{month:string;data:ReturnType<typeof serviceExpenses>;connected:boolean}|null>(null),[error,setError]=useState(false);
  useBackStep(true,onClose,20);
  const changeMonth=(next:string)=>{setMonth(next);setError(false);setSelected('');};
- useEffect(()=>{let active=true,loading=false;const controller=new AbortController();
-  const load=async()=>{if(loading)return;loading=true;try{
+ const subscribe=useScreenRefresh();
+ useEffect(()=>{let active=true;const controller=new AbortController();
+  const load=coalesceRead(async()=>{try{
    const feed=await loadExpenseMonth(month,async p=>{const response=await authenticatedFetch(`/v1/user/workspaces/${workspace}/accounts/${account}/bank-feed?from=${p.from}&to=${p.to}`,controller.signal);
     if(response.status===401){if(active)onSessionExpired();throw Error();}if(!response.ok)throw Error();return response.json();});
    const data=serviceExpenses(feed.rows,month);if(active){setResult({month,data,connected:!!feed.connection});setError(false);}
-  }catch{if(active)setError(true);}finally{loading=false;}};
-  void load();const stop=onForegroundRefresh(()=>void load(),60_000);return()=>{active=false;controller.abort();stop();};
- },[workspace,account,month,onSessionExpired]);
+  }catch{if(active)setError(true);}});
+  void load();const unsubscribe=subscribe?.(load);const stop=onForegroundRefresh(()=>void load(),60_000);return()=>{active=false;unsubscribe?.();controller.abort();stop();};
+ },[workspace,account,month,onSessionExpired,subscribe]);
  const data=result?.month===month?result.data:null,paths=data?pieSlices(data.groups.map(g=>g.spent)):[];
  const money=(v:bigint)=>exactUsd(v,locale),monthName=(m:string)=>new Date(m+'-15T12:00:00Z').toLocaleDateString(ru?'ru-RU':'en-US',{month:'long',year:'numeric',timeZone:'UTC'});
  return <Card><View style={styles.between}><Text style={styles.h2}>{ru?'Диаграмма расходов':'Expense chart'}</Text><Button label={ru?'Назад':'Back'} onPress={onClose}/></View>

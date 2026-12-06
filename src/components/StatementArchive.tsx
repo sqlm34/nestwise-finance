@@ -1,3 +1,5 @@
+import {useScreenRefresh} from '../screen-refresh';
+import {coalesceRead} from '../domain/screen-refresh';
 import {localDateTime} from '../domain/local-time';
 import React,{useEffect,useRef,useState} from 'react';
 import {ActivityIndicator,Text,View} from 'react-native';
@@ -20,14 +22,15 @@ export function StatementArchive({workspace,account,canWrite,file,onSessionExpir
   const mounted=useRef(true),lock=useRef(false);
   const base=`/v1/user/workspaces/${workspace}/accounts/${account}/documents`;
   useEffect(()=>{mounted.current=true;return()=>{mounted.current=false;};},[]);
+  const subscribe=useScreenRefresh();
   useEffect(()=>{
     const controller=new AbortController();let active=true;
-    (async()=>{try{const response=await authenticatedFetch(base,controller.signal);
+    const read=coalesceRead(async()=>{try{const response=await authenticatedFetch(base,controller.signal);
       if(!active)return;if(response.status===401){onSessionExpired();return;}if(!response.ok)throw new Error();
       const data=parseDocuments(await response.json());if(active)setDocuments(data);
-    }catch{if(active)setError(ru?'Архив недоступен. Обновите список.':'Archive unavailable. Refresh the list.');}})();
-    return()=>{active=false;controller.abort();};
-  },[base,revision,evidenceRevision,onSessionExpired,ru]);
+    }catch{if(active)setError(ru?'Архив недоступен. Обновите список.':'Archive unavailable. Refresh the list.');}});void read();const unsubscribe=subscribe?.(read);
+    return()=>{active=false;unsubscribe?.();controller.abort();};
+  },[base,revision,evidenceRevision,onSessionExpired,ru,subscribe]);
   async function action(kind:'upload'|'open'|'verify',hash:string){
     if(lock.current)return;lock.current=true;setBusy(true);setError('');setNotice('');
     try{

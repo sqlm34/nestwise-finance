@@ -1,3 +1,5 @@
+import {useScreenRefresh} from '../screen-refresh';
+import {coalesceRead} from '../domain/screen-refresh';
 import React,{useEffect,useRef,useState} from 'react';
 import {ActivityIndicator,Text,View} from 'react-native';
 import * as Crypto from 'expo-crypto';
@@ -53,16 +55,17 @@ export function SavedReconciliations({workspace,account,revision,onSessionExpire
   const [writing,setWriting]=useState(false),[error,setError]=useState('');
   const mounted=useRef(true),writeLock=useRef(false);
   useEffect(()=>{mounted.current=true;return()=>{mounted.current=false;};},[]);
+  const subscribe=useScreenRefresh();
   useEffect(()=>{
     const controller=new AbortController();let active=true;
-    (async()=>{try{
+    const read=coalesceRead(async()=>{try{
       const cursor=request.cursors.at(-1);
       const response=await authenticatedFetch(`/v1/user/workspaces/${workspace}/accounts/${account}/reconciliations${cursor?'?cursor='+cursor:''}`,controller.signal);
       if(!active)return;if(response.status===401){onSessionExpired();return;}if(!response.ok)throw new Error();
       const data=parseSavedPage(await response.json());if(active)setResult({request,revision,data});
-    }catch{if(active)setResult({request,revision,data:null});}})();
-    return()=>{active=false;controller.abort();};
-  },[workspace,account,request,revision,onSessionExpired]);
+    }catch{if(active)setResult({request,revision,data:null});}});void read();const unsubscribe=subscribe?.(read);
+    return()=>{active=false;unsubscribe?.();controller.abort();};
+  },[workspace,account,request,revision,onSessionExpired,subscribe]);
   const busy=result?.request!==request||result?.revision!==revision,data=busy?null:result?.data;
   async function cancelGroup(){
     if(!cancel||writeLock.current)return;writeLock.current=true;setWriting(true);setError('');
