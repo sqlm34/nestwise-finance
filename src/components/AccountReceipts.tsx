@@ -1,3 +1,5 @@
+import {useScreenRefresh} from '../screen-refresh';
+import {coalesceRead} from '../domain/screen-refresh';
 import {LocalReceiptNote} from './LocalReceiptCapture';
 import {ReceiptEditorDraft,clearReceiptEditorDraft} from './ReceiptEditorDraft';
 import {ReceiptRouting} from './ReceiptRouting';
@@ -47,12 +49,13 @@ export function AccountReceipts({user,workspace,account,business,personal=false,
   },[personal,selected,workspace,account,onSessionExpired,ru]);
   const loadKey=`${path}:${before}:${revision}:${ru}`,loading=loadedKey!==loadKey;
   useEffect(()=>{alive.current=true;return()=>{alive.current=false;};},[]);
-  useEffect(()=>{const controller=new AbortController();let active=true;
-    void authenticatedFetch(path+(before?`?before=${before}`:''),controller.signal).then(async r=>{if(r.status===401){onSessionExpired();return;}if(!r.ok)throw new Error();const values=await r.json();
+  const subscribe=useScreenRefresh();
+ useEffect(()=>{const controller=new AbortController();let active=true;
+    const read=coalesceRead(()=>authenticatedFetch(path+(before?`?before=${before}`:''),controller.signal).then(async r=>{if(!active)return;if(r.status===401){onSessionExpired();return;}if(!r.ok)throw new Error();const values=await r.json();
       if(!Array.isArray(values)||values.length>100)throw new Error();for(const value of values){if(!/^[0-9a-f]{64}$/.test(value.hash))throw new Error();if(value.review)parseReceipt(value.review.data);}if(active){setRows(values);setError('');}
-    }).catch(()=>{if(active)setError(ru?'Не удалось загрузить чеки.':'Could not load receipts.');}).finally(()=>{if(active)setLoadedKey(loadKey);});
-    return()=>{active=false;controller.abort();};
-  },[path,before,revision,onSessionExpired,ru,loadKey]);
+    }).catch(()=>{if(active)setError(ru?'Не удалось загрузить чеки.':'Could not load receipts.');}).finally(()=>{if(active)setLoadedKey(loadKey);}));void read();const unsubscribe=subscribe?.(read);
+    return()=>{active=false;unsubscribe?.();controller.abort();};
+  },[path,before,revision,onSessionExpired,ru,loadKey,subscribe]);
   function fill(data:ReceiptData){setForm(data);setMoney(Object.fromEntries(moneyFields.map(k=>[k,decimal(data[k])])));setItems(data.items.map(i=>({key:randomUUID(),description:i.description,amount:decimal(i.cents)})));}
   function open(row:Receipt){setEditDetails(false);setPersonalChecked(false);setPersonalSaved(false);setSelected(row);fill(row.review?.data||empty());setPending(null);setError('');setPreview('');setTechnical(false);}
   async function action(task:()=>Promise<void>){if(sending.current)return;sending.current=true;setBusy(true);setError('');try{await task();}catch{if(alive.current)setError(ru?'Действие не подтверждено. Повторите запрос с теми же данными.':'Action is not confirmed. Retry the same request.');}finally{sending.current=false;if(alive.current)setBusy(false);}}

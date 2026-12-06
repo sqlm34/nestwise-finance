@@ -1,3 +1,5 @@
+import {useScreenRefresh} from '../screen-refresh';
+import {coalesceRead} from '../domain/screen-refresh';
 import React,{useEffect,useState} from 'react';
 import {useBackStep} from '../back-navigation';
 import {transactionLabel,transactionPerson,transactionAmount} from '../domain/transaction-label';
@@ -43,9 +45,10 @@ export function JournalDetail({workspace,account,transaction,event,currency,name
   const [technical,setTechnical]=useState(!!event);
   useBackStep(true,onClose,30);
   const busy=result?.request!==request,data=busy?null:result?.data;
+  const subscribe=useScreenRefresh();
   useEffect(()=>{
     const controller=new AbortController();let active=true;
-    (async()=>{try{
+    const read=coalesceRead(async()=>{try{
       const before=request.cursors.at(-1);
       const response=await authenticatedFetch(`/v1/user/workspaces/${workspace}/accounts/${account}/${event?'events/'+event:'journal/'+transaction}${before?`?before=${before}`:''}`,controller.signal);
       if(!active)return;
@@ -55,9 +58,9 @@ export function JournalDetail({workspace,account,transaction,event,currency,name
       if(!event&&payload.manual){if(active)setResult({request,data:null,manual:parseManualDetail(payload,transaction!),error:null});return;}
       const detail=event?parseEventDetail(payload,event):parseJournalDetail(payload,transaction!);
       if(active)setResult({request,data:detail,error:null});
-    }catch{if(active)setResult({request,data:null,error:'journalUnavailable'});}})();
-    return ()=>{active=false;controller.abort();};
-  },[workspace,account,transaction,event,request,onSessionExpired]);
+    }catch{if(active)setResult({request,data:null,error:'journalUnavailable'});}});void read();const unsubscribe=subscribe?.(read);
+    return ()=>{active=false;unsubscribe?.();controller.abort();};
+  },[workspace,account,transaction,event,request,onSessionExpired,subscribe]);
   return <Card>
     <View style={styles.between}><Text accessibilityRole="header" style={styles.h2}>{event?t('eventsDetailTitle'):(locale==='ru'?'Об операции':'About this transaction')}</Text>
       <Button label={t(backLabel)} onPress={onClose}/></View>

@@ -1,3 +1,5 @@
+import {useScreenRefresh} from '../screen-refresh';
+import {coalesceRead} from '../domain/screen-refresh';
 import React,{useEffect,useState} from 'react';
 import {Pressable,Text,View} from 'react-native';
 import {authenticatedFetch} from '../auth/client';
@@ -10,16 +12,17 @@ export function CrmConnectionStatus({workspace,account}:{workspace:string;accoun
  const [revision,setRevision]=useState(0);
  const [result,setResult]=useState<{revision:number;status:{connected:boolean;reason:string;last:string|null}}|null>(null);
  const status=result?.revision===revision?result.status:undefined;
- useEffect(()=>{
+ const subscribe=useScreenRefresh();
+  useEffect(()=>{
   const controller=new AbortController();let active=true;
-  void (async()=>{try{
+  const read=coalesceRead(async()=>{try{
    const response=await authenticatedFetch(`/v1/user/workspaces/${workspace}/accounts/${account}/crm-status`,controller.signal);
    if(!response.ok)throw new Error();const data=await response.json();
    if(typeof data.connected!=='boolean'||!['ready','disabled','not_connected','key_unavailable'].includes(data.reason)||data.connected!==(data.reason==='ready')||data.last_received_at!==null&&(typeof data.last_received_at!=='string'||!Number.isFinite(Date.parse(data.last_received_at))))throw new Error();
    if(active)setResult({revision,status:{connected:data.connected,reason:data.reason,last:data.last_received_at}});
-  }catch{if(active)setResult({revision,status:{connected:false,reason:'unavailable',last:null}});}})();
-  return()=>{active=false;controller.abort();};
- },[workspace,account,revision]);
+  }catch{if(active)setResult({revision,status:{connected:false,reason:'unavailable',last:null}});}});void read();const unsubscribe=subscribe?.(read);
+  return()=>{active=false;unsubscribe?.();controller.abort();};
+ },[workspace,account,revision,subscribe]);
  useEffect(()=>onForegroundRefresh(()=>setRevision(value=>value+1),60000),[]);
  useEffect(()=>subscribeJournalChanges(workspace,account,()=>setRevision(value=>value+1)),[workspace,account]);
  const ready=status?.connected===true,color=!status?'#52645d':ready?'#795610':'#a34242';

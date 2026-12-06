@@ -145,7 +145,7 @@ export default function Workspace({initialSection='insights'}:{initialSection?:L
           {access.workspaces.find(space=>space.id===selected.workspace)?.kind==='business'&&<NavigationItem label={locale==='ru'?'Налоговый центр / PDF':'Tax Center / PDF'} selected={section==='reports'} onPress={() => {setSection('reports');close();}}/>}
           <NavigationItem label={locale==='ru'?'Язык и настройки':'Language & Settings'} selected={section==='settings'} onPress={() => {setSection('settings');close();}}/>
         </View>):null;
-  return <BackStepsContext.Provider value={backSteps}><LiveShell access={access} selected={selected} title={access?(section==='insights'?t('overview'):sectionTitle):t('authSignIn')} navigation={navigation} onSelect={selectAccount} onSignOut={()=>void signOut()} onAccounts={()=>setChooseAccount(value=>!value)} busy={busy}>
+  return <BackStepsContext.Provider value={backSteps}><LiveShell access={access} selected={selected} title={access?(section==='insights'?t('overview'):sectionTitle):t('authSignIn')} navigation={navigation} onSelect={selectAccount} onSignOut={()=>void signOut()} onAccounts={()=>setChooseAccount(value=>!value)} busy={busy} pullToRefresh={!!access&&!!selected&&!busy&&administration===undefined&&!chooseAccount&&!['operations','mapping','settings'].includes(section)}>
 
 
       {(!access||busy||!!error||offline||selectionError||expired)&&<Card>

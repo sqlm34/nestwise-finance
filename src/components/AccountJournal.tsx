@@ -1,3 +1,4 @@
+import {useScreenRefresh} from '../screen-refresh';
 import React,{useEffect,useState} from 'react';
 import {useBackStep} from '../back-navigation';
 import {ActivityIndicator,Pressable,Text,TextInput,View} from 'react-native';
@@ -35,10 +36,11 @@ export function AccountJournal({name,currency,workspace,account,onSessionExpired
   const filterError=validateHistoryFilters(filters);
   const dirty=JSON.stringify(filters)!==JSON.stringify(request.filters);
   useBackStep(showFilters&&!selectedTransaction,()=>setShowFilters(false),20);
+  const subscribe=useScreenRefresh();
   useEffect(()=>{
-    const controller=new AbortController();let active=true,loading=false;
-    const load=async(silent=false)=>{
-      if(loading)return;loading=true;
+    const controller=new AbortController();let active=true;
+    const read=async(silent=false)=>{
+
       try {
         const response=await authenticatedFetch(`/v1/user/workspaces/${workspace}/accounts/${account}/journal${
           historyParams(request.filters,request.cursors.at(-1)!)}`,controller.signal);
@@ -53,13 +55,16 @@ export function AccountJournal({name,currency,workspace,account,onSessionExpired
         if(active){setResult({request,page:loaded,error:null});recordJournalChange(workspace,account,loaded.entries.map(row=>`${row.id}:${row.source_event_id}`).join('|'));}
       } catch {
         if(active)setResult(current=>silent?(current?.request===request?{...current,error:'journalUnavailable'}:current):{request,page:null,error:'journalUnavailable'});
-      }finally{loading=false;}
+      }
     };
+    let pending:Promise<void>|undefined;
+    const load=(silent=false)=>pending??=read(silent).finally(()=>{pending=undefined;});
+    const unsubscribe=subscribe?.(()=>load(true));
     void load();
     // Keep the current cursor and filters; do not jump back while browsing history.
     const stop=onForegroundRefresh(()=>{void load(true);});
-    return ()=>{active=false;stop();controller.abort();};
-  },[workspace,account,request,onSessionExpired]);
+    return ()=>{active=false;unsubscribe?.();stop();controller.abort();};
+  },[workspace,account,request,onSessionExpired,subscribe]);
   const restart=(next:JournalFilters)=>setRequest(current=>({filters:next,cursors:[null],revision:current.revision+1}));
   const emptyFiltered=!!(request.filters.query||request.filters.from||request.filters.to||request.filters.code!=='all');
   if(selectedTransaction)return <JournalDetail key={selectedTransaction} workspace={workspace} account={account}

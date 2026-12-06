@@ -1,3 +1,4 @@
+import {useScreenRefresh} from '../screen-refresh';
 import React,{useEffect,useState} from 'react';
 import {useBackStep} from '../back-navigation';
 import {ActivityIndicator,Pressable,Text,TextInput,View,useWindowDimensions} from 'react-native';
@@ -29,9 +30,10 @@ export function AccountInsights({workspace,account,name,currency,onSessionExpire
   const openJournal=(range:Period,code:JournalCode|'all'='all')=>setDrill({...defaultJournalFilters,...range,code,basis:'paid'});
   useBackStep(!!drill,()=>{setDrill(null);apply(request.period);});
   useBackStep(!drill&&details,()=>setDetails(false));
+  const subscribe=useScreenRefresh();
   useEffect(()=>{
-    const controller=new AbortController();let active=true,loading=false;
-    const load=async(silent=false)=>{if(loading)return;loading=true;try{
+    const controller=new AbortController();let active=true;
+    const read=async(silent=false)=>{try{
       const response=await authenticatedFetch(`/v1/user/workspaces/${workspace}/accounts/${account}/cash-insights?${new URLSearchParams(request.period)}`,controller.signal);
       if(!active)return;
       if(response.status===401){onSessionExpired();return;}
@@ -39,10 +41,13 @@ export function AccountInsights({workspace,account,name,currency,onSessionExpire
       const raw=await response.json();if(raw.basis!=='cash')throw new Error('invalid_basis');
       const loaded=parsePeriodInsights(raw,request.period);
       if(active)setResult({request,data:loaded,error:null});
-    }catch{if(active)setResult(current=>silent?(current?.request===request?{...current,error:'journalUnavailable'}:current):{request,data:null,error:'journalUnavailable'});}finally{loading=false;}};
+    }catch{if(active)setResult(current=>silent?(current?.request===request?{...current,error:'journalUnavailable'}:current):{request,data:null,error:'journalUnavailable'});}};
+    let pending:Promise<void>|undefined;
+    const load=(silent=false)=>pending??=read(silent).finally(()=>{pending=undefined;});
+    const unsubscribe=subscribe?.(()=>load(true));
     void load();const stop=onForegroundRefresh(()=>{void load(true);});
-    return()=>{active=false;stop();controller.abort();};
-  },[workspace,account,request,onSessionExpired]);
+    return()=>{active=false;unsubscribe?.();stop();controller.abort();};
+  },[workspace,account,request,onSessionExpired,subscribe]);
   if(drill)return <>
     <Button label={t('insightsBack')} onPress={()=>{setDrill(null);apply(request.period);}}/>
     <Notice text={t('insightsDrillHint')}/>

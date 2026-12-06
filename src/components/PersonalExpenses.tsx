@@ -1,3 +1,5 @@
+import {useScreenRefresh} from '../screen-refresh';
+import {coalesceRead} from '../domain/screen-refresh';
 import {DigitalReceipt} from './DigitalReceipt';
 import {classifyReceipt,receiptCategoryLabel,type ReceiptClassification} from '../domain/receipt-classification';
 import React,{useEffect,useState} from 'react';
@@ -11,7 +13,8 @@ import {Button,Card,Notice,styles} from './ui';
 type Expense={classification?:ReceiptClassification|null;hash:string;paid_on:string;bank_id:string|null;item_categories:string[];extra_category:string;data:ReceiptData};
 export function PersonalExpenses({workspace,account,onSessionExpired,onReceipts}:{workspace:string;account:string;onSessionExpired:()=>void;onReceipts:()=>void}){
  const {locale}=useApp(),ru=locale==='ru';const [rows,setRows]=useState<Expense[]>([]),[error,setError]=useState(false),[category,setCategory]=useState('all'),[expanded,setExpanded]=useState('');
- useEffect(()=>{let active=true;const controller=new AbortController();void authenticatedFetch(`/v1/user/workspaces/${workspace}/accounts/${account}/personal-expenses`,controller.signal).then(async r=>{if(r.status===401){onSessionExpired();return;}if(!r.ok)throw Error();const v=await r.json();if(!Array.isArray(v))throw Error();v.forEach(e=>receiptCategoryTotals(e.data,e.item_categories,e.extra_category));if(active)setRows(v);}).catch(()=>{if(active)setError(true);});return()=>{active=false;controller.abort();};},[workspace,account,onSessionExpired]);
+ const subscribe=useScreenRefresh();
+ useEffect(()=>{let active=true;const controller=new AbortController();const read=coalesceRead(()=>authenticatedFetch(`/v1/user/workspaces/${workspace}/accounts/${account}/personal-expenses`,controller.signal).then(async r=>{if(!active)return;if(r.status===401){onSessionExpired();return;}if(!r.ok)throw Error();const v=await r.json();if(!Array.isArray(v))throw Error();v.forEach(e=>receiptCategoryTotals(e.data,e.item_categories,e.extra_category));if(active){setRows(v);setError(false);}}).catch(()=>{if(active)setError(true);}));void read();const unsubscribe=subscribe?.(read);return()=>{active=false;unsubscribe?.();controller.abort();};},[workspace,account,onSessionExpired,subscribe]);
  const label=(id:string)=>receiptCategoryLabel(id,ru)+(id.startsWith('tax_')?' · Aksenov LLC':'');
  const allocations=(e:Expense)=>e.classification?classifyReceipt(e.data,e.classification.categories).items.map(i=>({category:i.category??'other',cents:i.gross_cents})):receiptCategoryTotals(e.data,e.item_categories,e.extra_category);
  const totals=new Map<string,bigint>();rows.forEach(e=>allocations(e).forEach(t=>totals.set(t.category,(totals.get(t.category)||0n)+BigInt(t.cents))));
