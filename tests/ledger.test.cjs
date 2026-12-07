@@ -62,12 +62,12 @@ before(async () => {
     await db.exec(readFileSync('db/migrations/0018_statement_periods.sql','utf8'));
     await db.exec(readFileSync('db/migrations/0019_cash_basis_reads.sql','utf8'));
     await db.exec(readFileSync('db/migrations/0020_accountant_reports.sql','utf8'));
-    for(const name of ['0021_parts_register.sql','0022_statement_handoff.sql','0023_purchase_search.sql','0024_receipt_statement_categories.sql','0025_crm_status.sql','0026_personal_bank_feed.sql','0027_bank_sync_cadence.sql','0028_personal_documents.sql','0029_receipt_item_classifications.sql','0030_crm_payment_entry_reversal.sql','0031_journal_payment_correction.sql'])await db.exec(readFileSync('db/migrations/'+name,'utf8'));
+    for(const name of ['0021_parts_register.sql','0022_statement_handoff.sql','0023_purchase_search.sql','0024_receipt_statement_categories.sql','0025_crm_status.sql','0026_personal_bank_feed.sql','0027_bank_sync_cadence.sql','0028_personal_documents.sql','0029_receipt_item_classifications.sql','0030_crm_payment_entry_reversal.sql','0031_journal_payment_correction.sql','0032_journal_order_cash.sql'])await db.exec(readFileSync('db/migrations/'+name,'utf8'));
   }
   else {
     const { migrate }=require('../scripts/migrate.cjs');
     await migrate(db); await migrate(db);
-    assert.equal((await sql('SELECT count(*)::int n FROM public.nestwise_schema_migrations'))[0].n,31);
+    assert.equal((await sql('SELECT count(*)::int n FROM public.nestwise_schema_migrations'))[0].n,32);
   }
   await sql('INSERT INTO nestwise.workspaces VALUES ($1,$2,$3),($4,$5,$6)', [workspace,'LLC test','business',otherWorkspace,'Family test','family']);
   await sql('INSERT INTO nestwise.financial_accounts(id,workspace_id,name) VALUES ($1,$2,$3),($4,$5,$6)', [account,workspace,'Clearing test',otherAccount,otherWorkspace,'Private test']);
@@ -624,6 +624,35 @@ test('both journal views mark only a posted accounting error and its reversal, e
       }
       assert.deepEqual(await read(invalid.source_event_id),[]);
       await assert.rejects(read(original.source_event_id,'journal-correction-ungranted'),/forbidden/);
+    }
+  }finally{await sql('RESET ROLE');}
+});
+
+
+test('order cash summary uses posted net receipts and real refunds across history and details',async()=>{
+  const order='order-cash-card', actual='other-cash-card';
+  const original=money(order,1,'job.payment_recorded',49000,{source_fact_id:'offline:'+randomUUID()});
+  const cancel=money(order,2,'job.payment_entry_reversed',49000,{reference_event_id:original.source_event_id});
+  const correct=money(order,3,'job.payment_recorded',26500);
+  const receive=money(actual,1,'job.payment_recorded',49000);
+  const refund=money(actual,2,'job.customer_refund_issued',12000,{reference_event_id:receive.source_event_id});
+  for(const event of [original,cancel,correct,receive,refund]) await accept(event);
+  const gross={received_cents:'75500',refunds_cents:'0',purchased_parts_cents:'10659',stock_parts_cents:'0'};
+  const {parseJournal}=require('../.test-build/src/domain/journal.js');
+  const {orderAfterParts}=require('../.test-build/src/domain/order-result.js');
+  await sql('SET ROLE nestwise_api');
+  try {
+    await assert.rejects(sql('SELECT nestwise.journal_order_cash($1)',[randomUUID()]),/permission denied/);
+    for(const name of ['user_journal_page','user_cash_journal_page']){
+      const read=async(id)=>(await sql(`SELECT nestwise.${name}($1,$2,$3,$4) result`,['test-owner',workspace,account,id]))[0].result.entries;
+      const [receipt]=await read(correct.source_event_id);
+      assert.deepEqual(receipt.posted_order_cash,{received_cents:'26500',refunds_cents:'0'});
+      assert.deepEqual((await read(refund.source_event_id))[0].posted_order_cash,{received_cents:'49000',refunds_cents:'12000'});
+      const summary=parseJournal({entries:[{...receipt,order_result:gross}],limit:100}).entries[0].order_result;
+      assert.deepEqual(summary,{...gross,received_cents:'26500'});
+      assert.equal(orderAfterParts(summary),15841n);
+      const detail=(await sql('SELECT nestwise.user_journal_detail($1,$2,$3,$4) result',['test-owner',workspace,account,receipt.id]))[0].result;
+      assert.deepEqual(detail.transaction.posted_order_cash,receipt.posted_order_cash);
     }
   }finally{await sql('RESET ROLE');}
 });

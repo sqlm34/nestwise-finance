@@ -44,7 +44,15 @@ export function parseJournal(value:unknown):JournalPage {
       return {code:line.code as JournalCode,cents:line.cents};
     });
     if(lines.reduce((sum,line)=>sum+BigInt(line.cents),0n)!==0n)throw new Error('invalid_journal');
-    const orderResult=parseOrderResult(row.order_result);
+    // Parts details come from the CRM. Cash comes from the complete posted
+    // Nestwise ledger for the order, never from the current page or CRM gross totals.
+    const postedCash=row.posted_order_cash;
+    const orderResult=postedCash&&typeof postedCash==='object'&&!Array.isArray(postedCash)&&
+      row.order_result&&typeof row.order_result==='object'&&!Array.isArray(row.order_result)
+      ?parseOrderResult({...row.order_result,
+        received_cents:(postedCash as Record<string,unknown>).received_cents,
+        refunds_cents:(postedCash as Record<string,unknown>).refunds_cents})
+      :undefined;
     const correction=row.payment_correction;
     return {id,...(correction==='reversed_entry'||correction==='entry_reversal'?{payment_correction:correction}:{}),...(orderResult?{order_result:orderResult}:{}),occurred_at:timestamp(row.occurred_at),paid_at:row.paid_at===null?null:timestamp(row.paid_at),
       posted_at:timestamp(row.posted_at),source_event_id:identifier(row.source_event_id),
