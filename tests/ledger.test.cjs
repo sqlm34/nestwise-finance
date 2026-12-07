@@ -623,7 +623,7 @@ test('both journal views mark only a posted accounting error and its reversal, e
         assert.equal(paymentCorrectionLabel(row,'ru'),mark==='reversed_entry'?'Ошибочная запись':mark==='entry_reversal'?'Сторно ошибочной записи':null);
       }
       assert.deepEqual(await read(invalid.source_event_id),[]);
-      await assert.rejects(read(original.source_event_id,'test-accountant'),/forbidden/);
+      await assert.rejects(read(original.source_event_id,'journal-correction-ungranted'),/forbidden/);
     }
   }finally{await sql('RESET ROLE');}
 });
