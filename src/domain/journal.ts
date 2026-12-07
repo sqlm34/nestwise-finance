@@ -31,7 +31,7 @@ export function parseJournal(value:unknown):JournalPage {
   const page=record(value);
   if(page.limit!==100||!Array.isArray(page.entries)||page.entries.length>100)throw new Error('invalid_journal');
   const seen=new Set<string>();
-  const entries=page.entries.map(raw=>{
+  const entries=page.entries.map((raw):JournalTransaction=>{
     const row=record(raw),id=identifier(row.id);
     if(seen.has(id))throw new Error('invalid_journal');seen.add(id);
     if(!Array.isArray(row.entries)||row.entries.length<2||row.entries.length>64)throw new Error('invalid_journal');
