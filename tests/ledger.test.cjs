@@ -62,12 +62,12 @@ before(async () => {
     await db.exec(readFileSync('db/migrations/0018_statement_periods.sql','utf8'));
     await db.exec(readFileSync('db/migrations/0019_cash_basis_reads.sql','utf8'));
     await db.exec(readFileSync('db/migrations/0020_accountant_reports.sql','utf8'));
-    for(const name of ['0021_parts_register.sql','0022_statement_handoff.sql','0023_purchase_search.sql','0024_receipt_statement_categories.sql','0025_crm_status.sql','0026_personal_bank_feed.sql','0027_bank_sync_cadence.sql','0028_personal_documents.sql','0029_receipt_item_classifications.sql','0030_crm_payment_entry_reversal.sql'])await db.exec(readFileSync('db/migrations/'+name,'utf8'));
+    for(const name of ['0021_parts_register.sql','0022_statement_handoff.sql','0023_purchase_search.sql','0024_receipt_statement_categories.sql','0025_crm_status.sql','0026_personal_bank_feed.sql','0027_bank_sync_cadence.sql','0028_personal_documents.sql','0029_receipt_item_classifications.sql','0030_crm_payment_entry_reversal.sql','0031_journal_payment_correction.sql'])await db.exec(readFileSync('db/migrations/'+name,'utf8'));
   }
   else {
     const { migrate }=require('../scripts/migrate.cjs');
     await migrate(db); await migrate(db);
-    assert.equal((await sql('SELECT count(*)::int n FROM public.nestwise_schema_migrations'))[0].n,30);
+    assert.equal((await sql('SELECT count(*)::int n FROM public.nestwise_schema_migrations'))[0].n,31);
   }
   await sql('INSERT INTO nestwise.workspaces VALUES ($1,$2,$3),($4,$5,$6)', [workspace,'LLC test','business',otherWorkspace,'Family test','family']);
   await sql('INSERT INTO nestwise.financial_accounts(id,workspace_id,name) VALUES ($1,$2,$3),($4,$5,$6)', [account,workspace,'Clearing test',otherAccount,otherWorkspace,'Private test']);
@@ -590,4 +590,40 @@ test('a payment entry reversal offsets the original without a refund or a bank c
   const rejected=money(order,6,'job.customer_refund_issued',43500,{...date,reference_event_id:paid.source_event_id});
   await accept(rejected);
   assert.equal((await sql('select error_code from nestwise.source_events where source_event_id=$1',[rejected.source_event_id]))[0].error_code,'payment_already_adjusted');
+});
+
+
+test('both journal views mark only a posted accounting error and its reversal, even when filtered apart',async()=>{
+  const date={occurred_at:'2026-12-01T12:00:00Z',paid_at:'2026-12-01T12:00:00Z'};
+  const order='journal-correction-presentation';
+  const original=money(order,1,'job.payment_recorded',49000,{...date,source_fact_id:'offline:'+randomUUID()});
+  const reversal=money(order,2,'job.payment_entry_reversed',49000,{...date,reference_event_id:original.source_event_id});
+  const replacement=money(order,3,'job.payment_recorded',26500,date);
+  const other='journal-real-refund';
+  const paid=money(other,1,'job.payment_recorded',49000,date);
+  const refund=money(other,2,'job.customer_refund_issued',49000,{...date,reference_event_id:paid.source_event_id});
+  const invalid=money(order,4,'job.payment_entry_reversed',23000,{...date,reference_event_id:replacement.source_event_id});
+  for(const event of [original,reversal,replacement,paid,refund,invalid])await accept(event);
+
+  const {parseHistoryPage}=require('../.test-build/src/domain/journal-history.js');
+  const {paymentCorrectionLabel,transactionLabel,transactionAmount}=require('../.test-build/src/domain/transaction-label.js');
+  await sql('SET ROLE nestwise_api');
+  try{
+    await assert.rejects(sql('SELECT nestwise.journal_payment_correction($1)',[randomUUID()]),/permission denied/);
+    for(const name of ['user_journal_page','user_cash_journal_page']){
+      const read=async(query,subject='test-owner')=>parseHistoryPage((await sql(
+        `SELECT nestwise.${name}($1,$2,$3,$4) result`,[subject,workspace,account,query]))[0].result).entries;
+      for(const [event,cents,mark] of [[original,49000n,'reversed_entry'],[reversal,-49000n,'entry_reversal'],
+        [replacement,26500n,undefined],[paid,49000n,undefined],[refund,-49000n,undefined]]){
+        const rows=await read(event.source_event_id);
+        assert.equal(rows.length,1); const [row]=rows;
+        assert.equal(row.payment_correction,mark);
+        assert.equal(transactionAmount(row),cents);
+        if(event===refund)assert.equal(transactionLabel(row,'ru'),'Возврат клиенту');
+        assert.equal(paymentCorrectionLabel(row,'ru'),mark==='reversed_entry'?'Ошибочная запись':mark==='entry_reversal'?'Сторно ошибочной записи':null);
+      }
+      assert.deepEqual(await read(invalid.source_event_id),[]);
+      await assert.rejects(read(original.source_event_id,'journal-correction-ungranted'),/forbidden/);
+    }
+  }finally{await sql('RESET ROLE');}
 });

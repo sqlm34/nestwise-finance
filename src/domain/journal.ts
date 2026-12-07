@@ -7,6 +7,7 @@ export type JournalTransaction={
   id:string;occurred_at:string;paid_at:string|null;posted_at:string;
   source_event_id:string;source_order_id:string;
   customer_name?:string;
+  payment_correction?:'reversed_entry'|'entry_reversal';
   order_result?:OrderResult;
   entries:{code:JournalCode;cents:string}[];
 };
@@ -30,7 +31,7 @@ export function parseJournal(value:unknown):JournalPage {
   const page=record(value);
   if(page.limit!==100||!Array.isArray(page.entries)||page.entries.length>100)throw new Error('invalid_journal');
   const seen=new Set<string>();
-  const entries=page.entries.map(raw=>{
+  const entries=page.entries.map((raw):JournalTransaction=>{
     const row=record(raw),id=identifier(row.id);
     if(seen.has(id))throw new Error('invalid_journal');seen.add(id);
     if(!Array.isArray(row.entries)||row.entries.length<2||row.entries.length>64)throw new Error('invalid_journal');
@@ -44,7 +45,8 @@ export function parseJournal(value:unknown):JournalPage {
     });
     if(lines.reduce((sum,line)=>sum+BigInt(line.cents),0n)!==0n)throw new Error('invalid_journal');
     const orderResult=parseOrderResult(row.order_result);
-    return {id,...(orderResult?{order_result:orderResult}:{}),occurred_at:timestamp(row.occurred_at),paid_at:row.paid_at===null?null:timestamp(row.paid_at),
+    const correction=row.payment_correction;
+    return {id,...(correction==='reversed_entry'||correction==='entry_reversal'?{payment_correction:correction}:{}),...(orderResult?{order_result:orderResult}:{}),occurred_at:timestamp(row.occurred_at),paid_at:row.paid_at===null?null:timestamp(row.paid_at),
       posted_at:timestamp(row.posted_at),source_event_id:identifier(row.source_event_id),
       source_order_id:(()=>{
         if(typeof row.source_order_id!=='string'||!/^[A-Za-z0-9_.:-]{1,128}$/.test(row.source_order_id))throw new Error('invalid_journal');

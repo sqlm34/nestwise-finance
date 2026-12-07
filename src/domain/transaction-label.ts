@@ -1,4 +1,11 @@
 import type {JournalTransaction} from './journal';
+export function paymentCorrectionLabel(row:JournalTransaction,locale:'ru'|'en'):string|null {
+  switch(row.payment_correction) {
+    case 'reversed_entry': return locale==='ru'?'Ошибочная запись':'Entry error';
+    case 'entry_reversal': return locale==='ru'?'Сторно ошибочной записи':'Reversal of entry error';
+    default: return null;
+  }
+}
 export function transactionLabel(row:JournalTransaction,locale:'ru'|'en'):string {
   const sum=(code:string)=>row.entries.filter(e=>e.code===code).reduce((n,e)=>n+BigInt(e.cents),0n);
   const ru=locale==='ru',manual=row.source_order_id.startsWith('manual:');
