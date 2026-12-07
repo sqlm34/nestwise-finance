@@ -1,16 +1,16 @@
 import {useScreenRefresh} from '../screen-refresh';
 import React,{useEffect,useState} from 'react';
 import {useBackStep} from '../back-navigation';
-import {ActivityIndicator,Pressable,Text,TextInput,View} from 'react-native';
+import {ActivityIndicator,Pressable,StyleSheet,Text,TextInput,View} from 'react-native';
 import {Card,Button,Notice,SearchField,styles,colors} from './ui';
 import {useApp} from '../state';
-import {journalCodes,journalMoney,type JournalCode} from '../domain/journal';
+import {journalCodes,journalMoney,type JournalCode,type JournalTransaction} from '../domain/journal';
 import {defaultJournalFilters,type JournalFilters} from '../domain/journal-filters';
 import {historyParams,parseHistoryPage,validateHistoryFilters,type HistoryPage} from '../domain/journal-history';
 import {authenticatedFetch} from '../auth/client';
 import type {MessageKey} from '../i18n';
 import {JournalDetail} from './JournalDetail';
-import {transactionLabel,transactionPerson,transactionAmount} from '../domain/transaction-label';
+import {transactionLabel,transactionPerson,transactionAmount,paymentCorrectionLabel} from '../domain/transaction-label';
 import {onForegroundRefresh} from '../foreground-refresh';
 import {recordJournalChange} from '../domain/journal-change';
 import {OrderPartsResult} from './OrderPartsResult';
@@ -76,12 +76,8 @@ export function AccountJournal({name,currency,workspace,account,onSessionExpired
     {error&&<Notice error text={t(error)}/>}
     {page?.entries.length===0&&<Text style={styles.muted}>{t('journalNoMatches')}</Text>}
     <View style={{flexDirection:'row',justifyContent:'space-between',padding:10,backgroundColor:'#f8faf9'}}><Text style={styles.label}>{locale==='ru'?'ОПЕРАЦИЯ / КЛИЕНТ':'TRANSACTION / CUSTOMER'}</Text><Text style={styles.label}>{locale==='ru'?'СУММА':'AMOUNT'}</Text></View>
-    {page?.entries.slice(0,5).map(row=>{const cash=transactionAmount(row);return <Pressable key={row.id} accessibilityRole="button" accessibilityLabel={`${transactionLabel(row,locale)}. ${transactionPerson(row,locale)}. ${journalMoney(cash.toString(),locale,currency)}`} onPress={()=>setSelectedTransaction(row.id)} style={{flexDirection:'row',alignItems:'center',gap:10,paddingVertical:12,borderTopWidth:1,borderColor:colors.line}}>
-      <View style={{flex:1,gap:3}}><Text style={styles.text}>{transactionLabel(row,locale)}</Text><Text style={styles.text}>{transactionPerson(row,locale)}</Text><Text style={styles.muted}>{row.paid_at?.slice(0,10)??t('journalNotPaid')}</Text>
-        {row.order_result&&row.entries.some(e=>e.code==='receipts'&&BigInt(e.cents)<0n)&&<OrderPartsResult value={row.order_result}/>}
-      </View>
-      <Text style={[styles.text,{fontWeight:'600',color:cash<0n?colors.red:colors.green}]}>{cash>0n?'+':''}{journalMoney(cash.toString(),locale,currency).replace(/ USD$/,'')}</Text>
-    </Pressable>;})}
+    {page?.entries.slice(0,5).map(row=><JournalRow key={row.id} row={row} locale={locale} currency={currency}
+      unpaid={t('journalNotPaid')} compact onOpen={setSelectedTransaction}/>)}
     <Text style={[styles.muted,{fontSize:11}]}>{locale==='ru'?'Плюс — деньги пришли, минус — деньги ушли.':'Plus means money received; minus means money spent.'}</Text>
   </Card>;
   return <Card>
@@ -127,10 +123,9 @@ export function AccountJournal({name,currency,workspace,account,onSessionExpired
       <Text style={styles.muted}>{t('page')} {request.cursors.length} · {t('journalShown')} {page.entries.length} · {t('journalLimit')}</Text>
       {page.entries.length===0&&<Notice text={t(emptyFiltered?'journalNoMatches':'journalEmpty')}/>}
       <View>
-       {page.entries.map(transaction=>{const cash=transactionAmount(transaction);return <Pressable key={transaction.id} accessibilityRole="button" accessibilityLabel={`${transactionLabel(transaction,locale)}. ${transactionPerson(transaction,locale)}. ${journalMoney(cash.toString(),locale,currency)}`} onPress={()=>setSelectedTransaction(transaction.id)} style={{flexDirection:'row',alignItems:'center',gap:12,paddingVertical:16,borderBottomWidth:1,borderColor:colors.line}}>
-        <View style={{flex:1,gap:4}}><Text style={[styles.text,{fontWeight:'600'}]}>{transactionLabel(transaction,locale)}</Text><Text style={styles.text}>{transactionPerson(transaction,locale)}</Text><Text style={[styles.muted,{fontSize:12}]}>{transaction.paid_at?.slice(0,10)??t('journalNotPaid')}</Text></View>
-        <Text style={[styles.text,{textAlign:'right',fontWeight:'700',color:cash<0n?colors.red:colors.green,fontVariant:['tabular-nums']}]}>{cash>0n?'+':''}{journalMoney(cash.toString(),locale,currency).replace(/ USD$/,'')}</Text>
-       </Pressable>;})}
+       {page.entries.map(row=><JournalRow key={row.id} row={row} locale={locale} currency={currency}
+         unpaid={t('journalNotPaid')} onOpen={setSelectedTransaction}/>)}
+
       </View>
       <Text style={styles.muted}>{t(page.next_cursor?'journalMore':'journalEnd')}</Text>
     </>}
@@ -143,3 +138,38 @@ export function AccountJournal({name,currency,workspace,account,onSessionExpired
     <Text style={styles.muted}>{t('journalLiveHistory')}</Text>
   </Card>;
 }
+
+
+function JournalRow({row,locale,currency,unpaid,compact=false,onOpen}:{
+  row:JournalTransaction;locale:'ru'|'en';currency:string;unpaid:string;compact?:boolean;onOpen:(id:string)=>void;
+}) {
+  const cash=transactionAmount(row),money=journalMoney(cash.toString(),locale,currency);
+  const label=transactionLabel(row,locale),person=transactionPerson(row,locale),correction=paymentCorrectionLabel(row,locale);
+  return <Pressable accessibilityRole="button"
+    accessibilityLabel={[label,person,money,correction].filter(Boolean).join('. ')} onPress={()=>onOpen(row.id)}
+    style={[rowStyles.row,compact?rowStyles.compact:rowStyles.full]}>
+    <View style={rowStyles.body}>
+      <View style={rowStyles.description}>
+        <Text style={[styles.text,!compact&&rowStyles.bold]}>{label}</Text>
+        <Text style={styles.text}>{person}</Text>
+        <Text style={styles.muted}>{row.paid_at?.slice(0,10)??unpaid}</Text>
+        {compact&&!correction&&row.order_result&&row.entries.some(e=>e.code==='receipts'&&BigInt(e.cents)<0n)&&<OrderPartsResult value={row.order_result}/>}
+      </View>
+      <Text style={[styles.text,rowStyles.amount,{color:correction||cash<0n?colors.red:colors.green}]}>{cash>0n?'+':''}{money.replace(/ USD$/,'')}</Text>
+      {correction&&<View pointerEvents="none" accessible={false} style={rowStyles.strike}/>}
+    </View>
+    {correction&&<Text style={rowStyles.correction}>{correction}</Text>}
+  </Pressable>;
+}
+
+const rowStyles=StyleSheet.create({
+  row:{borderColor:colors.line,gap:4},
+  compact:{paddingVertical:12,borderTopWidth:1},
+  full:{paddingVertical:16,borderBottomWidth:1},
+  body:{position:'relative',flexDirection:'row',alignItems:'center',gap:10},
+  description:{flex:1,gap:3},
+  bold:{fontWeight:'600'},
+  amount:{fontWeight:'700',textAlign:'right',fontVariant:['tabular-nums']},
+  strike:{position:'absolute',left:0,right:0,top:'50%',height:2,backgroundColor:colors.red},
+  correction:{color:colors.red,fontSize:12,fontWeight:'600'},
+});
