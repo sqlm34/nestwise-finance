@@ -10,7 +10,7 @@ import {historyParams,parseHistoryPage,validateHistoryFilters,type HistoryPage} 
 import {authenticatedFetch} from '../auth/client';
 import type {MessageKey} from '../i18n';
 import {JournalDetail} from './JournalDetail';
-import {transactionLabel,transactionPerson,transactionAmount,paymentCorrectionLabel} from '../domain/transaction-label';
+import {transactionLabel,transactionPerson,transactionAmount,paymentCorrectionLabel,isCustomerRefund} from '../domain/transaction-label';
 import {onForegroundRefresh} from '../foreground-refresh';
 import {recordJournalChange} from '../domain/journal-change';
 import {OrderPartsResult} from './OrderPartsResult';
@@ -145,12 +145,13 @@ function JournalRow({row,locale,currency,unpaid,compact=false,onOpen}:{
 }) {
   const cash=transactionAmount(row),money=journalMoney(cash.toString(),locale,currency);
   const label=transactionLabel(row,locale),person=transactionPerson(row,locale),correction=paymentCorrectionLabel(row,locale);
+  const refund=isCustomerRefund(row);
   return <Pressable accessibilityRole="button"
     accessibilityLabel={[label,person,money,correction].filter(Boolean).join('. ')} onPress={()=>onOpen(row.id)}
     style={[rowStyles.row,compact?rowStyles.compact:rowStyles.full]}>
     <View style={rowStyles.body}>
       <View style={rowStyles.description}>
-        <Text style={[styles.text,!compact&&rowStyles.bold]}>{label}</Text>
+        <Text style={[styles.text,(!compact||refund)&&rowStyles.bold,refund&&rowStyles.refund]}>{label}</Text>
         <Text style={styles.text}>{person}</Text>
         <Text style={styles.muted}>{row.paid_at?.slice(0,10)??unpaid}</Text>
         {compact&&!correction&&row.order_result&&row.entries.some(e=>e.code==='receipts'&&BigInt(e.cents)<0n)&&<OrderPartsResult value={row.order_result}/>}
@@ -169,6 +170,7 @@ const rowStyles=StyleSheet.create({
   body:{position:'relative',flexDirection:'row',alignItems:'center',gap:10},
   description:{flex:1,gap:3},
   bold:{fontWeight:'600'},
+  refund:{color:colors.refund},
   amount:{fontWeight:'700',textAlign:'right',fontVariant:['tabular-nums']},
   strike:{position:'absolute',left:0,right:0,top:'50%',height:2,backgroundColor:colors.red},
   correction:{color:colors.red,fontSize:12,fontWeight:'600'},

@@ -3,7 +3,7 @@ const assert=require('node:assert/strict');
 const {createHmac,createHash}=require('node:crypto');
 const {Buffer}=require('node:buffer');
 const {orderLabels}=require('../.test-build/worker/order-labels.js');
-const {transactionLabel,transactionAmount}=require('../.test-build/src/domain/transaction-label.js');
+const {transactionLabel,transactionAmount,isCustomerRefund}=require('../.test-build/src/domain/transaction-label.js');
 const secret='ab'.repeat(32),now=Math.floor(Date.now()/1000);
 const env={ENVIRONMENT:'production',FINANCIAL_INGESTION_ENABLED:'true',CRM_SERVICE_KEYS:JSON.stringify({test:{connectionId:'alex-crm-production',secret,notBefore:now-60,expiresAt:now+600}})};
 const connections=[{id:'alex-crm-production',enabled:true}];
@@ -31,4 +31,16 @@ test('job result is optional enrichment and never changes financial journal entr
  assert.deepEqual(enriched.entries[0].order_result,summary);assert.deepEqual(enriched.entries[0].entries,row.entries);
  const invalid=await orderLabels(page,connections,env,async()=>Response.json({labels:[{order_id:row.source_order_id,customer_name:'Synthetic',order_result:{...summary,stock_parts_cents:'NaN'}}]}));
  assert.equal(invalid.entries[0].order_result,undefined);assert.deepEqual(invalid.entries[0].entries,row.entries);
+});
+
+test('customer refund emphasis excludes payments, corrections, and supplier refunds',()=>{
+ assert.equal(isCustomerRefund(row),true);
+ assert.equal(transactionLabel(row,'en'),'Refund to customer');
+ assert.equal(isCustomerRefund({...row,source_order_id:'manual:synthetic'}),true);
+ for(const code of ['receipts','parts_cost','expenses']){
+  assert.equal(isCustomerRefund({...row,entries:[{code,cents:'16500'}]}),false);
+ }
+ for(const payment_correction of ['entry_reversal','reversed_entry']){
+  assert.equal(isCustomerRefund({...row,payment_correction}),false);
+ }
 });
