@@ -7,14 +7,12 @@ import {useApp} from '../state';
 import {authenticatedFetch} from '../auth/client';
 import {journalDate,journalCodes,type JournalCode} from '../domain/journal';
 import {defaultJournalFilters,type JournalFilters} from '../domain/journal-filters';
-import {metricKeys,periodPreset,validatePeriod,parsePeriodInsights,periodMetrics,insightMoney,type Period,type PeriodInsights,type Metric} from '../domain/period-insights';
+import {metricKeys,periodPreset,validatePeriod,parsePeriodInsights,periodMetrics,overviewMetrics,insightMoney,type Period,type PeriodInsights,type Metric} from '../domain/period-insights';
 import {AccountJournal} from './AccountJournal';
 import {onForegroundRefresh} from '../foreground-refresh';
 import {AutomaticUpdates} from './AutomaticUpdates';
 import type {MessageKey} from '../i18n';
 const labels:Record<Metric,MessageKey>={receipts:'insightsReceipts',refunds:'journalRefunds',net_receipts:'insightsNetReceipts',parts_cost:'insightsParts',fees:'journalFees',recorded_difference:'insightsDifference',clearing:'insightsClearing',parts_payable:'insightsPayable',expenses:'journalExpenses',transfers:'journalTransfers'};
-const primaryMetrics=['receipts','parts_cost','expenses','recorded_difference'] as const;
-const compactLabels={receipts:'revenue',expenses:'journalExpenses',parts_cost:'parts',recorded_difference:'result'} as const;
 export function AccountInsights({workspace,account,name,currency,onSessionExpired,onEvents,onReports,onBank,onReceipts,allowAppUpdate=false}:{workspace:string;account:string;name:string;currency:string;onSessionExpired:()=>void;onEvents:()=>void;onReports:()=>void;onBank:()=>void;onReceipts:()=>void;allowAppUpdate?:boolean}){
   const {t,locale}=useApp();
   const {width}=useWindowDimensions();
@@ -59,9 +57,10 @@ export function AccountInsights({workspace,account,name,currency,onSessionExpire
     <View style={[styles.row,{gap:8}]}>{(['month','year'] as const).map(kind=><Button key={kind} label={t(kind==='month'?'insightsMonth':'insightsYear')} disabled={busy} onPress={()=>{const next=periodPreset(kind);setPeriod(next);apply(next);}}/>)}<Button label={locale==='ru'?'Отчёт для бухгалтера':'Accountant report'} onPress={onReports}/><Button primary label={locale==='ru'?'Импортировать выписку':'Import statement'} onPress={onBank}/></View>
     <View style={{padding:12,borderRadius:11,backgroundColor:'#fff6e7',borderWidth:1,borderColor:'#f0dec0'}}><Text style={{fontSize:12,color:'#976018'}}>{locale==='ru'?'Не учитывайте повторно доходы и расходы CRM при загрузке банковской выписки.':'Do not double count CRM revenue, expenses and bank evidence.'}</Text></View>
     {data&&metrics&&prior&&<>
-      <View style={{flexDirection:'row',flexWrap:'wrap',gap:width<=720?9:14}}>{primaryMetrics.map(metric=>{return <Pressable key={metric} accessibilityRole="button" accessibilityLabel={`${t(labels[metric])}: ${insightMoney(metrics[metric],locale)}. ${t('insightsShowLines')}`} onPress={()=>openJournal(data.current,journalCodes.includes(metric as JournalCode)?metric as JournalCode:'all')} style={{flexBasis:width<=1020?'44%':'22%',flexGrow:1,minWidth:130,gap:10,padding:width<=720?15:21,borderRadius:17,borderWidth:1,borderColor:colors.line,backgroundColor:'#fff'}}>
-        <Text style={[styles.muted,{color:colors.muted}]}>{metric==='recorded_difference'?(locale==='ru'?'Пришло минус потрачено':'Received minus spent'):metric==='parts_cost'?(locale==='ru'?'Оплачено за запчасти':'Paid for parts'):metric==='receipts'?(locale==='ru'?'Получено денег':'Money received'):t(compactLabels[metric])}</Text>
+      <View style={{flexDirection:'row',flexWrap:'wrap',gap:width<=720?9:14}}>{overviewMetrics.map(metric=>{return <Pressable key={metric} accessibilityRole="button" accessibilityLabel={`${t(labels[metric])}: ${insightMoney(metrics[metric],locale)}. ${t('insightsShowLines')}`} onPress={()=>openJournal(data.current,journalCodes.includes(metric as JournalCode)?metric as JournalCode:'all')} style={{flexBasis:width<=1020?'44%':'22%',flexGrow:1,minWidth:130,gap:10,padding:width<=720?15:21,borderRadius:17,borderWidth:1,borderColor:colors.line,backgroundColor:'#fff'}}>
+        <Text style={[styles.muted,{color:colors.muted}]}>{metric==='recorded_difference'?(locale==='ru'?'Пришло минус потрачено':'Received minus spent'):metric==='parts_cost'?(locale==='ru'?'Оплачено за запчасти':'Paid for parts'):metric==='net_receipts'?t('insightsNetReceipts'):t(labels[metric])}</Text>
         <Text adjustsFontSizeToFit minimumFontScale={0.7} numberOfLines={1} style={{fontSize:width<=720?22:27,fontWeight:'800',letterSpacing:-1,fontVariant:['tabular-nums'],color:colors.ink}}>{insightMoney(metrics[metric],locale).replace(/ USD$/,'')}</Text>
+        {metric==='net_receipts'&&metrics.refunds!==0n&&<Text style={{fontSize:11,color:'#62766c'}}>{t('journalRefunds')}: {insightMoney(metrics.refunds,locale)}</Text>}
         <Text style={{fontSize:11,color:'#81928a'}}>{currency} · {data.current.from} — {data.current.to}</Text>
       </Pressable>;})}</View>
       <Text style={[styles.muted,{fontSize:11}]}>{locale==='ru'?'Здесь — движение денег за период, не остаток банка и не прибыль заказов. Ранее оплаченные складские детали повторно не вычитаются. Результат после запчастей смотрите под оплатой клиента.':'Cash movement for this period, not a bank balance or job profit. Previously paid stock is not deducted again. See the result after parts below each customer payment.'}</Text>
@@ -112,7 +111,7 @@ export function AccountInsights({workspace,account,name,currency,onSessionExpire
       <Text style={styles.muted}>{t('insightsAttentionScope')}</Text>
       <Text style={styles.text}>{t('insightsMissingPaid')}: {data.current.missing_paid_date}</Text>
       <Button label={t('eventsTitle')} onPress={onEvents}/>
-      <View style={{flexDirection:'row',flexWrap:'wrap',gap:14}}>{metricKeys.filter(metric=>!(primaryMetrics as readonly Metric[]).includes(metric)).map(metric=><View key={metric} style={{gap:8,padding:20,borderWidth:1,borderRadius:14,borderColor:colors.line,flexBasis:260,flexGrow:1,backgroundColor:metric==='recorded_difference'?colors.pale:'#fff'}}>
+      <View style={{flexDirection:'row',flexWrap:'wrap',gap:14}}>{metricKeys.filter(metric=>!(overviewMetrics as readonly Metric[]).includes(metric)).map(metric=><View key={metric} style={{gap:8,padding:20,borderWidth:1,borderRadius:14,borderColor:colors.line,flexBasis:260,flexGrow:1,backgroundColor:metric==='recorded_difference'?colors.pale:'#fff'}}>
         <Text style={styles.h2}>{t(labels[metric])}</Text><Text style={styles.title}>{insightMoney(metrics[metric],locale)}</Text>
         <Text style={styles.muted}>{t('insightsPrevious')}: {insightMoney(prior[metric],locale)} · {t('insightsChange')}: {insightMoney(metrics[metric]-prior[metric],locale)}</Text>
         {journalCodes.includes(metric as JournalCode)&&<Button label={t('insightsShowLines')} onPress={()=>openJournal(data.current,metric as JournalCode)}/>}
@@ -124,7 +123,7 @@ export function AccountInsights({workspace,account,name,currency,onSessionExpire
       {data.months.map(month=>{const values=periodMetrics(month);return <View key={month.from} style={{gap:8,paddingVertical:12,borderTopWidth:1,borderColor:colors.line}}>
         <Text style={styles.h2}>{month.from} — {month.to}</Text>
         <Text style={styles.muted}>{t('insightsTransactions')}: {month.transaction_count}</Text>
-        {(['receipts','refunds','parts_cost','fees','recorded_difference'] as const).map(metric=><Text key={metric} style={styles.text}>{t(labels[metric])}: {insightMoney(values[metric],locale)}</Text>)}
+        {(['receipts','refunds','net_receipts','parts_cost','fees','recorded_difference'] as const).map(metric=><Text key={metric} style={styles.text}>{t(labels[metric])}: {insightMoney(values[metric],locale)}</Text>)}
         <Button label={t('insightsAllLines')} onPress={()=>openJournal(month)}/>
       </View>;})}
       <Text style={styles.muted}>{t('insightsLive')}</Text>

@@ -58,6 +58,8 @@ export function parsePeriodInsights(value:unknown,expected:Period):PeriodInsight
 }
 export const metricKeys=['receipts','refunds','net_receipts','parts_cost','fees','recorded_difference','clearing','parts_payable','expenses','transfers'] as const;
 export type Metric=typeof metricKeys[number];
+// The headline uses actual net receipts, not the gross receipts ledger code.
+export const overviewMetrics=['net_receipts','parts_cost','expenses','recorded_difference'] as const satisfies readonly Metric[];
 export function periodMetrics(period:PeriodSummary):Record<Metric,bigint>{
   const t=period.totals,receipts=-BigInt(t.receipts),refunds=BigInt(t.refunds),parts=BigInt(t.parts_cost),fees=BigInt(t.fees);
   return {receipts,refunds,net_receipts:receipts-refunds,parts_cost:parts,fees,recorded_difference:receipts-refunds-parts-fees-BigInt(t.expenses),expenses:BigInt(t.expenses),transfers:BigInt(t.transfers),clearing:BigInt(t.clearing),parts_payable:-BigInt(t.parts_payable)};
