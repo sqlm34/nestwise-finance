@@ -2,7 +2,7 @@ import {useScreenRefresh} from '../screen-refresh';
 import {coalesceRead} from '../domain/screen-refresh';
 import React,{useEffect,useState} from 'react';
 import {useBackStep} from '../back-navigation';
-import {transactionLabel,transactionPerson,transactionAmount} from '../domain/transaction-label';
+import {transactionLabel,transactionPerson,transactionAmount,isCustomerRefund} from '../domain/transaction-label';
 import {ActivityIndicator,Text,View} from 'react-native';
 import {Button,Card,Notice,styles,colors} from './ui';
 import {useApp} from '../state';
@@ -70,7 +70,7 @@ export function JournalDetail({workspace,account,transaction,event,currency,name
     {busy&&<ActivityIndicator color={colors.green} accessibilityLabel={t('authLoading')}/>}
     {!busy&&result?.error&&<Notice error text={t(result.error)}/>}
     {!busy&&result?.manual&&<>
-      <Text style={styles.h2}>{transactionLabel(result.manual.transaction,locale)}</Text>
+      <Text style={[styles.h2,isCustomerRefund(result.manual.transaction)&&{color:colors.refund}]}>{transactionLabel(result.manual.transaction,locale)}</Text>
       <Text style={styles.text}>{journalMoney(result.manual.manual.amount_cents,locale,currency)} · {result.manual.manual.paid_on}</Text>
       <Text style={styles.text}>{result.manual.manual.note}</Text>
       <Text style={styles.muted}>{locale==='ru'?'Возвращено':'Refunded'}: {journalMoney(result.manual.refunded_cents,locale,currency)}</Text>
@@ -96,7 +96,7 @@ export function JournalDetail({workspace,account,transaction,event,currency,name
     </>}
     {data&&<>
       {data.transaction&&<View style={{gap:8,paddingVertical:12}}>
-        <Text style={styles.h2}>{transactionLabel(data.transaction,locale)}</Text>
+        <Text style={[styles.h2,isCustomerRefund(data.transaction)&&{color:colors.refund}]}>{transactionLabel(data.transaction,locale)}</Text>
         <Text style={styles.text}>{transactionPerson(data.transaction,locale)}</Text>
         <Text style={[styles.h2,{color:transactionAmount(data.transaction)<0n?colors.red:colors.green}]}>{transactionAmount(data.transaction)>0n?'+':''}{journalMoney(transactionAmount(data.transaction).toString(),locale,currency)}</Text>
         <Text style={styles.muted}>{data.transaction.paid_at?.slice(0,10)??t('journalNotPaid')}</Text>

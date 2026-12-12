@@ -2,7 +2,7 @@ import React from 'react';
 import { Pressable, StyleSheet, Text, TextInput, View, useWindowDimensions, type ViewStyle } from 'react-native';
 import { Search } from 'lucide-react-native';
 
-export const colors = { ink: '#19372f', muted: '#70857c', line: '#dfe9e3', green: '#137c5a', pale: '#e8f3ed', bg: '#f4f7f5', amber: '#956a26', red: '#a34242' };
+export const colors = { ink: '#19372f', muted: '#70857c', line: '#dfe9e3', green: '#137c5a', pale: '#e8f3ed', bg: '#f4f7f5', amber: '#956a26', red: '#a34242', refund: '#861b4a' };
 export const styles = StyleSheet.create({
   row: { flexDirection: 'row', alignItems: 'center', gap: 12, flexWrap: 'wrap' },
   between: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 12, flexWrap: 'wrap' },
