@@ -27,7 +27,7 @@ test('clean audit remains distinct from production authorization', () => {
   assert.equal(result.auditClean,true); assert.equal(result.productionApproved,false);
 });
 test('source maps reject build-tool code on both path separators', () => {
-  for (const source of ['node_modules/glob/dist/index.js','node_modules/minimatch/dist/index.js','node_modules/deepmerge/dist/cjs.js','node_modules/braces/index.js','C:\\repo\\node_modules\\node-forge\\lib\\rsa.js','../node_modules/xcode/node_modules/uuid/index.js','node_modules/plist/dist/index.js','node_modules/simple-plist/dist/index.js']) {
+  for (const source of ['node_modules/glob/dist/index.js','node_modules/minimatch/dist/index.js','node_modules/deepmerge/dist/cjs.js','node_modules/braces/index.js','C:\\repo\\node_modules\\node-forge\\lib\\rsa.js','../node_modules/xcode/node_modules/uuid/index.js','node_modules/plist/dist/index.js','node_modules/simple-plist/dist/index.js','node_modules/css-select/lib/index.js','node_modules/domutils/lib/index.js']) {
     assert.throws(() => inspectSourceMap({version:3,sources:[source]}));
   }
 });
@@ -51,4 +51,16 @@ test('bundle verification requires real maps for both platforms', () => {
     assert.ok(root.startsWith(join(tmpdir(),'nestwise-maps-')));
     rmSync(root,{recursive:true,force:true});
   }
+});
+test('app source never imports the react-native-svg CSS parser', () => {
+  const {readdirSync: list, readFileSync: read} = require('node:fs');
+  const hits = [];
+  (function walk(directory) {
+    for (const entry of list(directory, {withFileTypes: true})) {
+      const path = join(directory, entry.name);
+      if (entry.isDirectory()) walk(path);
+      else if (/\.(?:[cm]?[jt]sx?)$/.test(entry.name) && /react-native-svg\/css|\b(?:SvgCss|SvgCssUri|SvgWithCss|SvgWithCssUri|inlineStyles)\b/.test(read(path, 'utf8'))) hits.push(path);
+    }
+  })(resolve(__dirname, '..', 'src'));
+  assert.deepEqual(hits, []);
 });

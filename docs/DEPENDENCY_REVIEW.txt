@@ -185,3 +185,26 @@ supported Expo release does.
 Sources:
 https://github.com/advisories/GHSA-rfgr-cjwv-66j6
 https://github.com/advisories/GHSA-rwwr-mcmf-whxp
+
+2026-12-22 runtime advisories published later the same day
+Two more advisory groups appeared in the --omit=dev audit:
+
+- better-auth GHSA-q747-mqgr-4gh7 (high, phone numbers could be claimed before
+  verification; fixed in 1.7.16). Remediated: better-auth and @better-auth/expo
+  move to 1.7.31 within the 1.7 line, and better-call is pinned to 1.4.6 (the
+  exact version better-auth 1.7.31 requires) so one copy is installed. Nestwise
+  does not use the phone-number plugin; the upgrade removes the finding anyway.
+- domutils GHSA-42h4-gpjh-8xhf, GHSA-qx47-vpjg-465w, GHSA-f3vc-4w2g-4762,
+  GHSA-5pwf-qwq7-cwxj, GHSA-pvqx-4ghw-x6gp (high, CPU or stack exhaustion on
+  deeply nested or very wide documents; fixed only in the ESM-only 4.1 line).
+  domutils 3.2.2 is reached only through react-native-svg -> css-select, and
+  react-native-svg loads css-select only from its separate react-native-svg/css
+  entry (SvgCss, SvgCssUri, inlineStyles). The main react-native-svg entry and
+  lucide-react-native never import it, and Nestwise never imports that entry,
+  so the code does not ship. Recorded as a not-bundled review: the mobile and
+  Worker source-map guards now reject css-select and domutils, and a test fails
+  if app source imports react-native-svg/css. Drop this review when
+  react-native-svg ships with css-select 7 / domutils 4.
+Sources:
+https://github.com/advisories/GHSA-q747-mqgr-4gh7
+https://github.com/advisories/GHSA-42h4-gpjh-8xhf
