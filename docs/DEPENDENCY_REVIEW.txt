@@ -160,3 +160,28 @@ Sources (individual Forge advisory URLs are enumerated in the audit script):
 https://github.com/advisories/GHSA-3g3m-2fjr-6pw4
 https://github.com/advisories/GHSA-g3hv-75wg-m249
 https://github.com/digitalbazaar/forge/security/advisories
+
+2026-12-22 build-tool advisories after the Dec 12 release
+The audit gate (npm audit --omit=dev) began failing on two newly published
+advisories in packages present before this date:
+
+- semver GHSA-rfgr-cjwv-66j6 (moderate, ReDoS in range parsing). Patched by
+  overriding semver@6 to 6.3.2 and semver@7 to 7.8.6, both within the installed
+  major lines. No API change; Babel/Expo/React Native tooling keeps its majors.
+- plist GHSA-rwwr-mcmf-whxp (high, exponential recursion in the binary plist
+  parser). plist 3.1.1 is reached only through @expo/config-plugins -> xcode ->
+  simple-plist, which read the project's own iOS plist files during prebuild.
+  The fixed plist 5.x is ESM-only and a different major; forcing it under the
+  CommonJS simple-plist would risk breaking native builds, so it is recorded as
+  a build-only reachability review instead of remediation. Android-only builds
+  run on controlled build runners from committed configuration, the runtime
+  never imports plist, and no uploaded or bank document is parsed as a plist.
+  Worker and mobile source-map guards now also reject plist, simple-plist and
+  xcode, and the dependency-evidence test covers them.
+
+The dev-only undici advisories (via wrangler) are outside the --omit=dev audit
+gate and do not ship in any bundle. Upgrade Expo tooling to drop plist 3 when a
+supported Expo release does.
+Sources:
+https://github.com/advisories/GHSA-rfgr-cjwv-66j6
+https://github.com/advisories/GHSA-rwwr-mcmf-whxp
