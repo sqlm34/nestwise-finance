@@ -61,6 +61,6 @@ test('app source never imports the react-native-svg CSS parser', () => {
       if (entry.isDirectory()) walk(path);
       else if (/\.(?:[cm]?[jt]sx?)$/.test(entry.name) && /react-native-svg\/css|\b(?:SvgCss|SvgCssUri|SvgWithCss|SvgWithCssUri|inlineStyles)\b/.test(read(path, 'utf8'))) hits.push(path);
     }
-  })(resolve(__dirname, '..', 'src'));
+  })(resolve(process.cwd(), 'src'));
   assert.deepEqual(hits, []);
 });
