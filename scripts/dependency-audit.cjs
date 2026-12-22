@@ -22,6 +22,12 @@ const reviewed = new Map([
   ['uuid|https://github.com/advisories/GHSA-w5hq-g745-h8pq', 'moderate'],
   // Build-only review 2026-12-22: Expo iOS project tooling; see DEPENDENCY_REVIEW.txt.
   ['plist|https://github.com/advisories/GHSA-rwwr-mcmf-whxp', 'high'],
+  // Not-bundled review 2026-12-22: only react-native-svg/css uses css-select/domutils; Nestwise never imports it, bundle guards enforce this.
+  ['domutils|https://github.com/advisories/GHSA-42h4-gpjh-8xhf', 'high'],
+  ['domutils|https://github.com/advisories/GHSA-qx47-vpjg-465w', 'high'],
+  ['domutils|https://github.com/advisories/GHSA-f3vc-4w2g-4762', 'high'],
+  ['domutils|https://github.com/advisories/GHSA-5pwf-qwq7-cwxj', 'high'],
+  ['domutils|https://github.com/advisories/GHSA-pvqx-4ghw-x6gp', 'high'],
 ]);
 const severity = {info: 0, low: 1, moderate: 2, high: 3, critical: 4};
 
