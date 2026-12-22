@@ -34,14 +34,16 @@ test('release preflight catches native runtime and environment drift', () => {
 });
 
 test('production release rejects widened access and origin drift', () => {
-  for (const patch of [{FINANCIAL_INGESTION_ENABLED:'true'}, {NESTWISE_OCR_ENABLED:'false'}, {NESTWISE_OCR_MODEL:'unapproved-model'},
-    {PRODUCTION_CRM_APPROVED:'confirmed-account-mapping-v1'}, {AUTH_ENABLED:'false'},
+  for (const patch of [{FINANCIAL_INGESTION_ENABLED:'false'}, {NESTWISE_OCR_ENABLED:'false'}, {NESTWISE_OCR_MODEL:'unapproved-model'},
+    {PRODUCTION_CRM_APPROVED:undefined}, {AUTH_ENABLED:'false'},
     {AUTH_WEB_ORIGIN:'https://other.example'}, {PRODUCTION_RELEASE_APPROVED:undefined}]) {
     const config=fixture(); Object.assign(config.worker.env.production.vars,patch);
     assert.ok(validateConfiguration(config).length>0);
   }
   const config=fixture();config.worker.env.production.workers_dev=true;
   assert.ok(validateConfiguration(config).length>0);
+  const unscheduled=fixture();delete unscheduled.worker.env.production.triggers;
+  assert.ok(validateConfiguration(unscheduled).some(e=>e.includes('sync schedule')));
 });
 
 test('production native release remains an internal APK with isolated EAS environment', () => {
