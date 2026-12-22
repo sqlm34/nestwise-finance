@@ -20,6 +20,8 @@ const reviewed = new Map([
   ['braces|https://github.com/advisories/GHSA-vfj7-8cjw-p6xm', 'high'],
   ['node-forge|https://github.com/advisories/GHSA-86w9-cpqp-85rv', 'high'],
   ['uuid|https://github.com/advisories/GHSA-w5hq-g745-h8pq', 'moderate'],
+  // Build-only review 2026-12-22: Expo iOS project tooling; see DEPENDENCY_REVIEW.txt.
+  ['plist|https://github.com/advisories/GHSA-rwwr-mcmf-whxp', 'high'],
 ]);
 const severity = {info: 0, low: 1, moderate: 2, high: 3, critical: 4};
 
