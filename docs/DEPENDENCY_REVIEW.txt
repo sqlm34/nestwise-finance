@@ -205,6 +205,11 @@ Two more advisory groups appeared in the --omit=dev audit:
   Worker source-map guards now reject css-select and domutils, and a test fails
   if app source imports react-native-svg/css. Drop this review when
   react-native-svg ships with css-select 7 / domutils 4.
+- domutils GHSA-67qx-9g9r-35qr (high, getFeed() multiplies media objects for
+  nested feed items), published after the review above. Same disposition: the
+  feed helpers sit in the same unbundled domutils 3.2.2 copy, and Nestwise
+  parses no RSS or Atom feeds.
 Sources:
 https://github.com/advisories/GHSA-q747-mqgr-4gh7
 https://github.com/advisories/GHSA-42h4-gpjh-8xhf
+https://github.com/advisories/GHSA-67qx-9g9r-35qr

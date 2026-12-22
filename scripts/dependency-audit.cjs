@@ -28,6 +28,7 @@ const reviewed = new Map([
   ['domutils|https://github.com/advisories/GHSA-f3vc-4w2g-4762', 'high'],
   ['domutils|https://github.com/advisories/GHSA-5pwf-qwq7-cwxj', 'high'],
   ['domutils|https://github.com/advisories/GHSA-pvqx-4ghw-x6gp', 'high'],
+  ['domutils|https://github.com/advisories/GHSA-67qx-9g9r-35qr', 'high'],
 ]);
 const severity = {info: 0, low: 1, moderate: 2, high: 3, critical: 4};
 
