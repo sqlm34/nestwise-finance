@@ -74,6 +74,13 @@ export function Summary({net,income,expense,incomeNote,expenseNote,hint,buckets=
         <Text style={{flex:1,fontSize:14,color:tone.ink}}>{categoryTitle(b.id,ru)}</Text><Text style={{fontSize:14,color:'#3b5249',fontVariant:['tabular-nums']}}>{dollars(b.cents)}</Text></View>))}</View>
   </Panel>;
 }
+/** Money in and money out for a period, both as plain amounts: the labels already say which way it went. */
+export function Flow({income,expense,incomeNote,expenseNote,ru}:{income:bigint;expense:bigint;incomeNote:string;expenseNote:string;ru:boolean}){
+  const box=(label:string,note:string,value:bigint,good:boolean)=><View style={{flex:1,minWidth:140,backgroundColor:good?colors.pale:colors.bg,borderRadius:12,paddingHorizontal:12,paddingVertical:10,gap:2}}>
+    <Text style={type.strong}>{label}</Text><Text numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.7} style={{fontSize:20,fontWeight:'700',fontVariant:['tabular-nums'],color:good?tone.greenText:tone.ink}}>{dollars(value)}</Text>
+    <Text style={type.small}>{note}</Text></View>;
+  return <View style={{flexDirection:'row',flexWrap:'wrap',gap:8}}>{box(ru?'Приход':'Income',incomeNote,income,true)}{box(ru?'Расход':'Expenses',expenseNote,expense,false)}</View>;
+}
 export function Bars({title,buckets,ru}:{title:string;buckets:{id:string;cents:bigint}[];ru:boolean}){
   const top=buckets.reduce((n,b)=>b.cents>n?b.cents:n,1n);
   return <Panel><Text accessibilityRole="header" style={type.h2}>{title}</Text>{buckets.map(b=><View key={b.id} style={{gap:5}}>
