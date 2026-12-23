@@ -97,7 +97,7 @@ export async function loadInbox(accounts:MoneyAccount[],signal?:AbortSignal):Pro
     const saved=new Map((account.kind==='personal'?await expenses(account,signal):[]).map(e=>[e.hash,e]));
     saved.forEach(e=>{if(e.bank_id)usedBank.push(e.bank_id);});
     return rows.map((row):InboxRow=>{const expense=saved.get(row.hash);
-      return {...row,workspace:account.workspace,account:account.account,kind:account.kind,posted:!!row.operation_id||!!expense,
+      return {...row,workspace:account.workspace,account:account.account,kind:account.kind,posted:!!row.operation_id||!!expense,categories:expense?expense.classification?.categories??expense.item_categories:null,
         business:account.kind==='business'||!!expense?.classification&&BigInt((expense.classification as unknown as {business_cents:string|number}).business_cents??0)>0n};});
   }));
   return {rows:mergeInbox(lists.flat()),usedBank};

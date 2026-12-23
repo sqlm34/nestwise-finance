@@ -15,6 +15,7 @@ import {localToday} from '../domain/local-time';
 import {ApiError,bytes,get,loadInbox,loadReport,post,readFeed,refreshAll,transport,upload,type Inbox} from './api';
 import type {MoneyAccount} from './accounts';
 import {Attention,BigButton,CategoryPicker,Field,Problem,Sheet,Tap,tone,type} from './kit';
+import {PaperReceipt} from './PaperReceipt';
 
 export type ReceiptStart={file:ReceiptFile}|{row:InboxRow};
 const empty:ReceiptData={supplier:'',date:'',currency:'USD',items:[],tax_cents:null,tip_cents:null,shipping_cents:null,discount_cents:null,total_cents:null};
@@ -124,12 +125,18 @@ export function ReceiptSheet({start,user,accounts,ru,onClose,onSaved,onExpired}:
     <BigButton label={ru?'Повторить':'Retry'} onPress={()=>{setFailure('');setAttempt(n=>n+1);}}/></Sheet>;
   if(!ready)return <Sheet title={ru?'Чек':'Receipt'} closeLabel={close} onClose={onClose}><View style={{alignItems:'center',gap:16,paddingVertical:36}}><ActivityIndicator size="large" color={tone.green}/><Text style={{fontSize:20,fontWeight:'700',color:tone.ink}}>{ru?'Читаем чек…':'Reading the receipt…'}</Text>
     <Text style={[type.body,{textAlign:'center',color:tone.soft}]}>{ru?'Можно закрыть — фото сохранено, чек будет во вкладке «Чеки».':'You can close this. The photo is saved and will be in Receipts.'}</Text><Text style={[type.small,{textAlign:'center'}]}>{ru?'Текст с фото распознаёт сервис OpenAI.':'The text is recognized by OpenAI.'}</Text></View></Sheet>;
-  const shownData=saved?ready.data:facts;
+  // What the receipt picture shows: the saved receipt, or what is on the form right now.
+  let typed:number|null=null;try{typed=total.trim()?cents(total):null;}catch{/* Not a number yet. */}
+  const draft:ReceiptData={...ready.data,supplier:supplier.trim(),date:/^\d{4}-(0[1-9]|1[0-2])-(0[1-9]|[12]\d|3[01])$/.test(date.trim())?date.trim():'',total_cents:typed===null?null:typed.toString()};
+  const paper=saved?ready.data:facts??(ready.row.review||draft.supplier||draft.date||draft.total_cents?draft:null);
   return <Sheet title={supplier||(ru?'Новый чек':'New receipt')} closeLabel={close} onClose={onClose}>
     {!!ready.note&&<Attention text={ready.note}/>}
+    {!!paper&&<PaperReceipt data={paper} categories={saved&&'row' in start?start.row.categories:list} read={!!ready.row.review} ru={ru}/>}
+    {preview?<><Image accessibilityLabel={ru?'Фото чека':'Receipt photo'} source={{uri:preview}} resizeMode="contain" style={{width:'100%',height:460,borderRadius:12,backgroundColor:'#f4f7f5'}}/>
+      <View style={{flexDirection:'row',justifyContent:'center',flexWrap:'wrap'}}><BigButton kind="link" label={ru?'Скрыть оригинал':'Hide the original'} onPress={()=>setPreview('')}/><BigButton kind="link" disabled={busy} label={ru?'Скачать оригинал':'Download original'} onPress={()=>void original(true)}/></View></>
+      :<BigButton kind="plain" disabled={busy} label={ru?'Открыть оригинал':'Open the original'} onPress={()=>void original(false)}/>}
     {editing&&!saved?<><Field label={ru?'Магазин':'Store'} value={supplier} onChange={setSupplier}/><Field label={ru?'Дата на чеке (год-месяц-день)':'Date on the receipt (year-month-day)'} value={date} onChange={setDate} keyboard="numbers-and-punctuation" placeholder="2026-09-14"/><Field label={ru?'Сумма, $':'Total, $'} value={total} onChange={setTotal} keyboard="decimal-pad" placeholder="0.00"/></>
-      :<View><Text style={type.big}>{shownData?dollars(shownData.total_cents!):'—'}</Text><Text style={type.body}>{ru?'Дата с чека':'Date on the receipt'}: {shownData?dayTitle(shownData.date,today,ru):'—'}</Text>
-        {!saved&&<BigButton kind="link" label={ru?'Исправить магазин, дату или сумму':'Correct the store, date or total'} onPress={()=>setEditing(true)}/>}</View>}
+      :!saved&&<BigButton kind="link" label={ru?'Исправить магазин, дату или сумму':'Correct the store, date or total'} onPress={()=>setEditing(true)}/>}
     {!!facts&&!saved&&facts.date.slice(0,7)!==today.slice(0,7)&&<Attention text={ru?`Чек от ${dayTitle(facts.date,today,ru)} — попадёт в ${monthName(facts.date,ru)} ${facts.date.slice(0,4)}, хотя добавлен сегодня`:`Dated ${dayTitle(facts.date,today,ru)} — counted in ${monthName(facts.date,ru)} ${facts.date.slice(0,4)}, although added today`}/>}
     {strange&&!saved&&<Problem text={ru?'Проверьте дату: она в будущем или очень старая.':'Check the date: it is in the future or very old.'}/>}
     {twins.length>0&&!saved&&<Problem text={ru?'Похожий чек уже есть: тот же магазин, дата и сумма. Не сохраняйте его второй раз, если это та же покупка.':'A similar receipt exists: same store, date and total. Do not save it again if it is the same purchase.'}/>}
@@ -159,7 +166,5 @@ export function ReceiptSheet({start,user,accounts,ru,onClose,onSaved,onExpired}:
       {!facts&&<Text style={[type.small,{textAlign:'center'}]}>{ru?'Нужны магазин, дата и сумма.':'The store, date and total are required.'}</Text>}
     </>}
     {saved&&!!error&&<Problem text={error}/>}
-    {preview?<><Image accessibilityLabel={ru?'Фото чека':'Receipt photo'} source={{uri:preview}} resizeMode="contain" style={{width:'100%',height:420}}/><BigButton kind="link" label={ru?'Скачать оригинал':'Download original'} onPress={()=>void original(true)}/></>
-      :<BigButton kind="link" disabled={busy} label={ru?'Показать фото чека':'Show the original'} onPress={()=>void original(false)}/>}
   </Sheet>;
 }
