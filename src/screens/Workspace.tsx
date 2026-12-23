@@ -173,7 +173,7 @@ export default function Workspace({initialSection='business'}:{initialSection?:L
   const back=()=>{if(administration!==undefined){setAdministration(undefined);return;}if(router.canGoBack())router.back();else router.replace('/settings');};
   const title=!access?t('authSignIn'):administration!==undefined?(ru?'Люди с доступом':'People with access'):sectionTitle;
   const ready=!!access&&!busy&&administration===undefined;
-  return <BackStepsContext.Provider value={backSteps}><SimpleShell tabs={available} tab={archive||administration!==undefined?'settings':section as Tab} title={title} ru={ru} signedIn={!!access} toast={toast} connected={section==='business'?crm.data:undefined}
+  return <BackStepsContext.Provider value={backSteps}><SimpleShell tabs={available} tab={archive||administration!==undefined?'settings':section as Tab} title={title} ru={ru} signedIn={!!access} setRussian={value=>setLocale(value?'ru':'en')} toast={toast} connected={section==='business'?crm.data:undefined}
       onTab={next=>{setAdministration(undefined);setSection(next);}} onAdd={access&&canAdd?()=>void add(()=>captureReceipt()):null} adding={adding||busy||!!receipt} refreshable={ready&&!['operations','mapping'].includes(section)}>
       <AutomaticUpdates canApply={ready&&['business','personal','taxes'].includes(section)&&!receipt&&!adding}/>
       {(!access||busy||!!error||offline||selectionError||expired)&&<Card>

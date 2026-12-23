@@ -8,7 +8,7 @@ import type {Access,Selection} from '../domain/live-navigation';
 import {useResource} from './api';
 import {loadAllPersonal} from './PersonalTab';
 import type {MoneyAccount} from './accounts';
-import {BigButton,Chip,Group,Line,tone,type} from './kit';
+import {BigButton,Group,LanguageSwitch,Line,tone,type} from './kit';
 
 export type Archive='journal'|'events'|'savedReconciliation'|'reconciliation'|'operations'|'oldReceipts'|'oldReports'|'mapping'|'refunds'|'expenses';
 export function SettingsTab({access,accounts,ru,setRussian,onArchive,onPeople,onSignOut,onExpired}:{access:Access;accounts:MoneyAccount[];ru:boolean;setRussian:(ru:boolean)=>void;onArchive:(section:Archive,account?:Selection)=>void;onPeople:(workspace:string|null)=>void;onSignOut:()=>void;onExpired:()=>void}){
@@ -19,8 +19,7 @@ export function SettingsTab({access,accounts,ru,setRussian,onArchive,onPeople,on
   const head=(text:string)=><Text accessibilityRole="header" style={type.h2}>{text}</Text>;
   return <>
     {writable.map(a=><OperationRecovery key={a.account} user={access.user.id} workspace={a.workspace} account={a.account} onOpen={()=>onArchive('operations',a)}/>)}
-    <View><Text style={type.strong}>{access.user.name}</Text><Text style={type.small}>{access.user.email}</Text></View>
-    <View style={{flexDirection:'row',gap:8}}><Chip label="Русский" selected={ru} onPress={()=>setRussian(true)}/><Chip label="English" selected={!ru} onPress={()=>setRussian(false)}/></View>
+    <View style={{flexDirection:'row',alignItems:'center',gap:12}}><View style={{flex:1}}><Text style={type.strong}>{access.user.name}</Text><Text style={type.small}>{access.user.email}</Text></View><LanguageSwitch ru={ru} setRussian={setRussian}/></View>
     {head(ru?'Подключения':'Connections')}
     {business.map(a=><CrmConnectionStatus key={a.account} workspace={a.workspace} account={a.account}/>)}
     {banks.length>0&&<Group>{banks.map((a,i)=>{const c=loaded.data?.data.find(x=>x.account===a.account)?.connection,failed=loaded.data?.failed.includes(a.account)||!!loaded.error&&!loaded.data;

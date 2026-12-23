@@ -5,13 +5,13 @@ import {BriefcaseBusiness,FileText,ReceiptText,UserRound,Wallet} from 'lucide-re
 import {BrandMark} from '../components/BrandMark';
 import {createScreenRefresh} from '../domain/screen-refresh';
 import {ScreenRefreshContext} from '../screen-refresh';
-import {Tap,tone,type} from './kit';
+import {LanguageSwitch,Tap,tone,type} from './kit';
 
 export type Tab='business'|'personal'|'receipts'|'taxes'|'settings';
 const icons={business:BriefcaseBusiness,personal:Wallet,receipts:ReceiptText,taxes:FileText};
 export function tabTitle(tab:Tab,ru:boolean){return {business:ru?'Бизнес':'Business',personal:ru?'Личное':'Personal',receipts:ru?'Чеки':'Receipts',taxes:ru?'Налоги':'Taxes',settings:ru?'Настройки':'Settings'}[tab];}
 /** Four tabs and one green button. On a computer the same choices stand on the left. */
-export function SimpleShell({children,tabs,tab,title,ru,onTab,onAdd,adding,signedIn,refreshable,connected,toast}:{children:React.ReactNode;tabs:Tab[];tab:Tab|null;title:string;ru:boolean;onTab:(tab:Tab)=>void;onAdd:(()=>void)|null;adding:boolean;signedIn:boolean;refreshable:boolean;connected?:boolean;toast:string}){
+export function SimpleShell({children,tabs,tab,title,ru,onTab,onAdd,adding,signedIn,refreshable,connected,toast,setRussian}:{children:React.ReactNode;tabs:Tab[];tab:Tab|null;title:string;ru:boolean;onTab:(tab:Tab)=>void;onAdd:(()=>void)|null;adding:boolean;signedIn:boolean;refreshable:boolean;connected?:boolean;toast:string;setRussian:(ru:boolean)=>void}){
   const {width}=useWindowDimensions(),wide=width>720,insets=useSafeAreaInsets();
   const [scope]=useState(createScreenRefresh),[refreshing,setRefreshing]=useState(false),lock=useRef(false);
   const refresh=async()=>{if(lock.current)return;lock.current=true;setRefreshing(true);try{await scope.run();}finally{lock.current=false;setRefreshing(false);}};
@@ -30,7 +30,7 @@ export function SimpleShell({children,tabs,tab,title,ru,onTab,onAdd,adding,signe
     <View style={{flex:1}}>
       <View style={{height:64,flexDirection:'row',alignItems:'center',gap:10,paddingHorizontal:wide?32:16,width:'100%',maxWidth:wide?860:undefined,alignSelf:'center'}}>{!(signedIn&&wide)&&<BrandMark size={30}/>}
         <Text accessibilityRole="header" numberOfLines={1} style={[type.title,{flexShrink:1}]}>{title}</Text>{connected!==undefined&&<View accessible accessibilityLabel={connected?(ru?'CRM подключена':'CRM connected'):(ru?'CRM не подключена':'CRM not connected')} style={{width:8,height:8,borderRadius:4,backgroundColor:connected?tone.green:tone.red}}/>}
-        <View style={{flex:1}}/>{signedIn&&!wide&&<Tap label={tabTitle('settings',ru)} selected={tab==='settings'} onPress={()=>onTab('settings')} style={{width:44,height:44,borderRadius:22,backgroundColor:'#fff',borderWidth:1,borderColor:tone.border,alignItems:'center',justifyContent:'center'}}><UserRound size={20} color={tone.ink}/></Tap>}</View>
+        <View style={{flex:1}}/>{!signedIn&&<LanguageSwitch ru={ru} setRussian={setRussian}/>}{signedIn&&!wide&&<Tap label={tabTitle('settings',ru)} selected={tab==='settings'} onPress={()=>onTab('settings')} style={{width:44,height:44,borderRadius:22,backgroundColor:'#fff',borderWidth:1,borderColor:tone.border,alignItems:'center',justifyContent:'center'}}><UserRound size={20} color={tone.ink}/></Tap>}</View>
       <ScrollView keyboardShouldPersistTaps="handled" refreshControl={Platform.OS==='android'?<RefreshControl enabled={refreshable} refreshing={refreshing} onRefresh={()=>void refresh()} colors={[tone.green]}/>:undefined}
         contentContainerStyle={{paddingHorizontal:wide?32:16,paddingTop:4,paddingBottom:bar?56:40,gap:14,width:'100%',maxWidth:wide?860:undefined,alignSelf:'center'}}>{children}</ScrollView>
       {!!toast&&<View accessibilityRole="alert" accessibilityLiveRegion="polite" pointerEvents="none" style={{position:'absolute',left:16,right:16,bottom:bar?116+insets.bottom:24,alignItems:'center'}}><Text style={{backgroundColor:tone.ink,color:'#fff',fontSize:15,fontWeight:'600',paddingHorizontal:18,paddingVertical:13,borderRadius:14,overflow:'hidden'}}>{toast}</Text></View>}

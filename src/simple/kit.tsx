@@ -28,6 +28,14 @@ export function Chip({label,selected,onPress,disabled}:{label:string;selected:bo
     <Text style={{fontSize:14,fontWeight:'600',color:selected?tone.greenText:tone.ink}}>{label}</Text></Tap>;
 }
 export function Chips({children}:{children:React.ReactNode}){return <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{gap:8}} style={{flexGrow:0}}>{children}</ScrollView>;}
+/** Two small choices side by side; the current one is white. */
+export function Segments<T extends string>({items,value,onChange}:{items:{id:T;text:string;label?:string}[];value:T;onChange:(id:T)=>void}){
+  return <View style={{flexDirection:'row',backgroundColor:'#e6eee9',borderRadius:12,padding:3}}>{items.map(i=><Tap key={i.id} selected={value===i.id} label={i.label??i.text} onPress={()=>onChange(i.id)}
+    style={{minHeight:40,minWidth:44,paddingHorizontal:14,borderRadius:9,alignItems:'center',justifyContent:'center',backgroundColor:value===i.id?'#fff':'transparent'}}><Text style={{fontSize:14,fontWeight:'600',color:value===i.id?tone.ink:tone.soft}}>{i.text}</Text></Tap>)}</View>;
+}
+export function LanguageSwitch({ru,setRussian}:{ru:boolean;setRussian:(ru:boolean)=>void}){
+  return <Segments value={ru?'ru':'en'} onChange={id=>setRussian(id==='ru')} items={[{id:'ru',text:'RU',label:'Русский'},{id:'en',text:'EN',label:'English'}]}/>;
+}
 /** The one thing that needs the owner's attention on a tab. */
 export function Attention({text,onPress}:{text:string;onPress?:()=>void}){
   const body=<Text style={{fontSize:15,fontWeight:'600',color:tone.amber}}>{text}</Text>,style:ViewStyle={minHeight:52,borderRadius:14,borderWidth:1,borderColor:tone.amberLine,backgroundColor:tone.amberBg,paddingHorizontal:16,paddingVertical:12,justifyContent:'center'};
@@ -51,8 +59,7 @@ export function PeriodBar({value,ru,both=true}:{value:ReturnType<typeof usePerio
       <Text accessibilityLiveRegion="polite" style={{fontSize:16,fontWeight:'600',color:tone.ink}}>{periodTitle(value.kind,value.period,ru)}</Text>
       <Tap label={ru?'Следующий период':'Next period'} disabled={value.last} onPress={()=>value.shift(1)} style={arrow}><ChevronRight size={22} color={tone.soft}/></Tap>
     </View>
-    {both&&<View style={{flexDirection:'row',backgroundColor:'#e6eee9',borderRadius:12,padding:3}}>{(['month','year'] as const).map(kind=><Tap key={kind} selected={value.kind===kind} label={kind==='month'?(ru?'Месяц':'Month'):(ru?'Год':'Year')} onPress={()=>value.choose(kind)}
-      style={{minHeight:40,paddingHorizontal:14,borderRadius:9,justifyContent:'center',backgroundColor:value.kind===kind?'#fff':'transparent'}}><Text style={{fontSize:14,fontWeight:'600',color:tone.ink}}>{kind==='month'?(ru?'Месяц':'Month'):(ru?'Год':'Year')}</Text></Tap>)}</View>}
+    {both&&<Segments value={value.kind} onChange={value.choose} items={[{id:'month',text:ru?'Месяц':'Month'},{id:'year',text:ru?'Год':'Year'}]}/>}
   </View>;
 }
 const palette:Record<string,string>={tax_01:'#c08a2e',tax_06:'#3e9c7a',tax_37:'#5b7fa8',food:'#137c5a',car:'#c08a2e',home:'#3e9c7a',shopping:'#5b7fa8',fun:'#b5677f',business:'#137c5a',none:'#a34242'};
