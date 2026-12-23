@@ -11,6 +11,7 @@ import {addDays,loadFeed,personalRows,type FeedRow,type MoneyRow,type PersonalEx
 import type {JournalTransaction} from '../domain/journal';
 import type {Period} from '../domain/period-insights';
 import type {MoneyAccount} from './accounts';
+import {parseBalance,type BankBalance} from '../domain/bank-balance';
 
 export class ApiError extends Error{constructor(readonly status:number,code:string){super(code);}}
 async function checked(response:Response){
@@ -68,21 +69,21 @@ export async function loadJournal(place:Place,period:Period,signal:AbortSignal|u
   return rows;
 }
 export type Connection={institution:string;name:string;mask:string;enabled:boolean;checked_at:string|null;changed_at:string|null;error:string|null};
-type Feed={connection:Connection|null;rows:FeedRow[];count?:number};
+type Feed={connection:Connection|null;rows:FeedRow[];count?:number;balance?:BankBalance|null};
 export async function readFeed(place:Place,period:Period,signal?:AbortSignal):Promise<Feed>{
   return loadFeed(period,async p=>{
     const value=await get(`${accountPath(place)}/bank-feed?${new URLSearchParams(p)}`,signal) as Feed;
     if(!Array.isArray(value.rows)||value.rows.some(r=>typeof r.cents!=='string'||!/^-?\d+$/.test(r.cents)||typeof r.name!=='string'||r.currency!=='USD'))throw new Error('invalid_bank_feed');
-    return {...value,rows:value.rows.map(r=>({...r,paid_on:r.paid_on.slice(0,10)}))};
+    return {...value,balance:parseBalance(value.balance),rows:value.rows.map(r=>({...r,paid_on:r.paid_on.slice(0,10)}))};
   });
 }
 const expenses=(place:Place,signal?:AbortSignal)=>get(`${accountPath(place)}/personal-expenses`,signal) as Promise<PersonalExpense[]>;
-export type PersonalData={account:string;connection:Connection|null;rows:MoneyRow[]};
+export type PersonalData={account:string;connection:Connection|null;balance:BankBalance|null;rows:MoneyRow[]};
 /** A week on both sides lets a receipt meet its bank row across a month boundary. */
 export async function loadPersonal(account:MoneyAccount,period:Period,signal?:AbortSignal):Promise<PersonalData>{
   const wide={from:addDays(period.from,-7),to:addDays(period.to,7)},bank=account.kind==='personal';
   const [feed,journal,saved]=await Promise.all([bank?readFeed(account,wide,signal):{connection:null,rows:[]},loadJournal(account,wide,signal,50),bank?expenses(account,signal):[]]);
-  return {account:account.account,connection:feed.connection,rows:personalRows(account.account,feed.rows,journal,saved)};
+  return {account:account.account,connection:feed.connection,balance:('balance' in feed?feed.balance:null)??null,rows:personalRows(account.account,feed.rows,journal,saved)};
 }
 export type Inbox={rows:InboxRow[];usedBank:string[]};
 export async function loadInbox(accounts:MoneyAccount[],signal?:AbortSignal):Promise<Inbox>{

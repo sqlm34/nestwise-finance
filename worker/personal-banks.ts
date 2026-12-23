@@ -1,16 +1,68 @@
 import {neon} from '@neondatabase/serverless';
-export type BankEnv={NESTWISE_DATABASE_URL?:string;PLAID_PERSONAL_CONNECTIONS?:string;PLAID_CLIENT_ID?:string;PLAID_SECRET?:string;PLAID_ENVIRONMENT?:string};
+import {parseBalance,type BankBalance} from '../src/domain/bank-balance';
+export type {BankBalance};
+export type BankEnv={NESTWISE_DATABASE_URL?:string;STATEMENTS?:unknown;PLAID_PERSONAL_CONNECTIONS?:string;PLAID_CLIENT_ID?:string;PLAID_SECRET?:string;PLAID_ENVIRONMENT?:string};
 type Connection={feed:string;access_token:string;account_id:string};
 type Transaction={transaction_id:string;account_id:string;date:string;name:string;merchant_name?:string|null;amount:number;pending:boolean;iso_currency_code:string;personal_finance_category?:{primary?:string}|null};
 type SyncPage={added:Transaction[];modified:Transaction[];removed:{transaction_id:string}[];next_cursor:string;has_more:boolean};
-export async function requestBankPage(env:BankEnv,connection:Connection,cursor:string,fetcher:typeof fetch=(input,init)=>globalThis.fetch(input,init)):Promise<SyncPage>{
- const result=await fetcher(`https://${env.PLAID_ENVIRONMENT}.plaid.com/transactions/sync`,{method:'POST',redirect:'manual',
+async function plaidPost(env:BankEnv,path:string,body:Record<string,unknown>,fetcher:typeof fetch){
+ const result=await fetcher(`https://${env.PLAID_ENVIRONMENT}.plaid.com${path}`,{method:'POST',redirect:'manual',
   headers:{'Content-Type':'application/json','Plaid-Version':'2020-09-14'},signal:AbortSignal.timeout(25_000),
-  body:JSON.stringify({client_id:env.PLAID_CLIENT_ID,secret:env.PLAID_SECRET,access_token:connection.access_token,cursor,count:500})});
+  body:JSON.stringify({client_id:env.PLAID_CLIENT_ID,secret:env.PLAID_SECRET,...body})});
  if(result.status>=300&&result.status<400){await result.body?.cancel();throw Error('bank_feed_redirect');}
- const body=await result.json() as SyncPage&{error_code?:string};
- if(!result.ok)throw Error(body.error_code==='ITEM_LOGIN_REQUIRED'||body.error_code==='TRANSACTIONS_SYNC_MUTATION_DURING_PAGINATION'?body.error_code:'bank_feed_unavailable');
- return body;
+ const value=await result.json() as Record<string,unknown>&{error_code?:string};
+ if(!result.ok)throw Error(value.error_code==='ITEM_LOGIN_REQUIRED'||value.error_code==='TRANSACTIONS_SYNC_MUTATION_DURING_PAGINATION'?value.error_code:'bank_feed_unavailable');
+ return value;
+}
+const defaultFetch:typeof fetch=(input,init)=>globalThis.fetch(input,init);
+export async function requestBankPage(env:BankEnv,connection:Connection,cursor:string,fetcher:typeof fetch=defaultFetch):Promise<SyncPage>{
+ return await plaidPost(env,'/transactions/sync',{access_token:connection.access_token,cursor,count:500},fetcher) as unknown as SyncPage;
+}
+
+// ---- Account balance ---------------------------------------------------------
+/** Only the two R2 calls this cache needs. */
+export type BalanceStore={get(key:string):Promise<{text():Promise<string>}|null>;put(key:string,value:string,options?:{httpMetadata?:{contentType:string}}):Promise<unknown>};
+const balanceKey=(feed:string)=>`bank-balances/v1/${feed.toLowerCase()}.json`;
+function exactCents(value:unknown):string|null{
+ if(value===null||value===undefined)return null;
+ if(typeof value!=='number'||!Number.isFinite(value))throw Error('invalid_bank_balance');
+ const cents=Math.round(value*100);
+ if(!Number.isSafeInteger(cents)||Math.abs(value*100-cents)>0.001)throw Error('invalid_bank_balance');
+ return String(cents);
+}
+const isoTime=(value:unknown)=>typeof value==='string'&&Number.isFinite(Date.parse(value))?new Date(value).toISOString():null;
+type PlaidAccount={account_id:string;mask?:string|null;type?:string|null;balances?:{current?:number|null;available?:number|null;limit?:number|null;iso_currency_code?:string|null}};
+/** /accounts/get is free and returns the balance from Plaid's last bank update (a real-time read is a paid Plaid product and is not used). */
+export async function requestBalance(env:BankEnv,connection:Connection,fetcher:typeof fetch=defaultFetch,now=()=>new Date()):Promise<BankBalance>{
+ const body=await plaidPost(env,'/accounts/get',{access_token:connection.access_token,options:{account_ids:[connection.account_id]}},fetcher);
+ const account=(Array.isArray(body.accounts)?body.accounts as PlaidAccount[]:[]).find(a=>a.account_id===connection.account_id);
+ if(!account?.balances||account.balances.iso_currency_code!=='USD'||typeof account.mask!=='string'||!account.mask)throw Error('invalid_bank_balance');
+ const balance={mask:account.mask,type:typeof account.type==='string'?account.type:'other',current_cents:exactCents(account.balances.current),
+  available_cents:exactCents(account.balances.available),limit_cents:exactCents(account.balances.limit)};
+ if(balance.current_cents===null&&balance.available_cents===null)throw Error('invalid_bank_balance');
+ // When Plaid last reached the bank; a failure here only loses the time, never the balance.
+ let updated:string|null=null;
+ try{const item=await plaidPost(env,'/item/get',{access_token:connection.access_token},fetcher) as {status?:{transactions?:{last_successful_update?:unknown}|null}|null};
+  updated=isoTime(item.status?.transactions?.last_successful_update);}catch{/* The check time is shown instead. */}
+ return {...balance,bank_updated_at:updated,checked_at:now().toISOString()};
+}
+/**
+ * The balance for the account the caller was just allowed to read. The feed table is closed to the API,
+ * so the saved balance is matched by the bank's last digits, and only when exactly one account has them
+ * and every configured connection already has a saved balance. Anything unclear shows no balance.
+ */
+export async function readBalance(env:BankEnv,store:BalanceStore|undefined,mask:string|null|undefined):Promise<BankBalance|null>{
+ if(!store||!mask||!env.PLAID_PERSONAL_CONNECTIONS)return null;
+ try{
+  const connections=JSON.parse(env.PLAID_PERSONAL_CONNECTIONS) as Connection[];
+  if(!Array.isArray(connections)||!connections.length||connections.length>10)return null;
+  const saved=await Promise.all(connections.map(async c=>{
+   if(typeof c?.feed!=='string'||!/^[0-9a-f-]{36}$/i.test(c.feed))return null;
+   const object=await store.get(balanceKey(c.feed));return object?parseBalance(JSON.parse(await object.text())):null;}));
+  if(saved.some(b=>!b))return null;
+  const matches=saved.filter(b=>b!.mask===mask);
+  return matches.length===1?matches[0]:null;
+ }catch{return null;}
 }
 export type BankRow={id:string;paid_on:string;name:string;cents:string;pending:boolean;category:string;currency:string};
 export function bankRow(t:Transaction):BankRow {
@@ -56,9 +108,17 @@ export async function syncPersonalBanks(env:BankEnv){
   try{
    const changes=await collectBankChanges(claim.cursor,connection.account_id,cursor=>requestBankPage(env,connection,cursor));
    await sql`SELECT nestwise.apply_bank_feed(${connection.feed}::uuid,${lease}::uuid,${claim.cursor},${changes.cursor},${JSON.stringify(changes.rows)}::jsonb,${JSON.stringify(changes.removed)}::jsonb,NULL)`;
+   await saveBalance(env,connection);
   }catch(error){
    const code=error instanceof Error&&error.message==='ITEM_LOGIN_REQUIRED'?'ITEM_LOGIN_REQUIRED':'bank_feed_unavailable';
    await sql`SELECT nestwise.apply_bank_feed(${connection.feed}::uuid,${lease}::uuid,${claim.cursor},NULL,'[]'::jsonb,'[]'::jsonb,${code})`;
   }
  }
+}
+/** A balance that cannot be read keeps the last saved one and never stops the transactions. */
+export async function saveBalance(env:BankEnv,connection:Connection,fetcher:typeof fetch=defaultFetch){
+ const store=env.STATEMENTS as BalanceStore|undefined;if(!store)return false;
+ try{const balance=await requestBalance(env,connection,fetcher);
+  await store.put(balanceKey(connection.feed),JSON.stringify(balance),{httpMetadata:{contentType:'application/json'}});return true;}
+ catch{return false;}
 }
