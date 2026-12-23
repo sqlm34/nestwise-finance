@@ -35,7 +35,7 @@ export function ReceiptSheet({start,user,accounts,ru,onClose,onSaved,onExpired}:
   const [supplier,setSupplier]=useState(''),[date,setDate]=useState(''),[total,setTotal]=useState(''),[editing,setEditing]=useState(false);
   const [work,setWork]=useState(true),[categories,setCategories]=useState<ReceiptCategory[]>([]),[single,setSingle]=useState<ReceiptCategory>(null),[split,setSplit]=useState(false),[item,setItem]=useState<number|null>(null);
   const [pay,setPay]=useState<string|null>(null),[inbox,setInbox]=useState<Inbox|null>(null),[found,setFound]=useState<{key:string;match:BankMatch|null;twin:string|null;checked:boolean}|null>(null);
-  const [busy,setBusy]=useState(false),[error,setError]=useState(''),[preview,setPreview]=useState('');
+  const [busy,setBusy]=useState(false),[error,setError]=useState(''),[preview,setPreview]=useState(''),[savedCats,setSavedCats]=useState<(string|null)[]|null>(null),[done,setDone]=useState('');
   const alive=useRef(true),lock=useRef(false),command=useRef<{key:string;ids:CommandIds}|null>(null);
   useEffect(()=>{alive.current=true;return()=>{alive.current=false;};},[]);
   const saved='row' in start&&start.row.posted;
@@ -107,6 +107,16 @@ export function ReceiptSheet({start,user,accounts,ru,onClose,onSaved,onExpired}:
     refreshAll();
     onSaved(outcome==='already'?(ru?'Этот чек уже был сохранён раньше':'This receipt was already saved'):someBusiness?(ru?`Сохранено в расход бизнеса за ${monthName(facts.date,ru)} ${facts.date.slice(0,4)}`:`Saved to business expenses for ${monthName(facts.date,ru)} ${facts.date.slice(0,4)}`):(ru?`Сохранено в личные расходы за ${monthName(facts.date,ru)}`:`Saved to personal expenses for ${monthName(facts.date,ru)}`));
   });
+  // A saved personal receipt: one item moved to a business or personal category, the receipt stays open.
+  const recategorizeItem=(index:number,id:string)=>guarded(async()=>{
+    if(!ready?.row.review)return;const items=ready.row.review.data.items;
+    const now=savedCats??('row' in start?start.row.categories:null)??items.map(()=>null);
+    const next=items.map((_,i)=>i===index?id:now[i]??null);
+    if(next.some(c=>!c)){setSavedCats(next);setItem(null);return;}
+    await classify(transport,ready.home,ready.row.hash,ready.row.review.id,next as ReceiptCategory[],business,randomUUID());
+    if(!alive.current)return;setSavedCats(next);setItem(null);refreshAll();
+    setDone(`${items[index].description||(ru?'Покупка':'Item')}: ${categoryTitle(id,ru)}${isBusinessCategory(id)?(ru?' — в расходах бизнеса':' — in business expenses'):(ru?' — личное':' — personal')}`);
+  });
   const recategorize=(id:string)=>guarded(async()=>{
     if(!ready?.row.review)return;const next=ready.row.review.data.items.map(()=>id);
     await classify(transport,ready.home,ready.row.hash,ready.row.review.id,next,business,randomUUID());refreshAll();onSaved(`${ru?'Категория':'Category'}: ${categoryTitle(id,ru)}`);
@@ -128,10 +138,21 @@ export function ReceiptSheet({start,user,accounts,ru,onClose,onSaved,onExpired}:
   // What the receipt picture shows: the saved receipt, or what is on the form right now.
   let typed:number|null=null;try{typed=total.trim()?cents(total):null;}catch{/* Not a number yet. */}
   const draft:ReceiptData={...ready.data,supplier:supplier.trim(),date:/^\d{4}-(0[1-9]|1[0-2])-(0[1-9]|[12]\d|3[01])$/.test(date.trim())?date.trim():'',total_cents:typed===null?null:typed.toString()};
+  const businessCard=!!routed&&routed.kind!=='personal';
+  const savedPersonal=saved&&ready.home.kind==='personal'&&ready.home.writable&&!!ready.row.review;
+  const shownCats=savedCats??('row' in start?start.row.categories:null)??[];
+  const itemMenu=saved?savedPersonal&&(ready.row.review?.data.items.length??0)>0:!!facts&&facts.items.length>0;
+  const current=item===null?null:(saved?shownCats:list)[item]??null;
+  const pickItem=(index:number,id:string)=>{if(saved)void recategorizeItem(index,id);else chooseItem(index,id);};
   const paper=saved?ready.data:facts??(ready.row.review||draft.supplier||draft.date||draft.total_cents?draft:null);
   return <Sheet title={supplier||(ru?'Новый чек':'New receipt')} closeLabel={close} onClose={onClose}>
     {!!ready.note&&<Attention text={ready.note}/>}
-    {!!paper&&<PaperReceipt data={paper} categories={saved&&'row' in start?start.row.categories:list} read={!!ready.row.review} ru={ru}/>}
+    {!!paper&&<PaperReceipt data={paper} categories={saved?shownCats:list} read={!!ready.row.review} ru={ru} disabled={busy}
+      onItem={itemMenu?i=>setItem(item===i?null:i):undefined} openItem={item} menu={item===null?null:<>
+        {business&&<><Text style={type.strong}>{ru?'Для бизнеса':'For the business'}</Text><CategoryPicker options={quickBusinessCategories} all selected={isBusinessCategory(current)?current:null} disabled={busy} onPick={id=>pickItem(item,id)} ru={ru}/></>}
+        {!businessCard&&<><Text style={type.strong}>{ru?'Личное':'Personal'}</Text><CategoryPicker options={quickPersonalCategories} selected={current&&!isBusinessCategory(current)?current:null} disabled={busy} onPick={id=>pickItem(item,id)} ru={ru}/></>}</>}/>}
+    {!!itemMenu&&<Text style={[type.small,{textAlign:'center'}]}>{ru?'Нажмите ⋯ у покупки, чтобы выбрать её категорию: для бизнеса или личное.':'Tap ⋯ next to an item to choose its category: business or personal.'}</Text>}
+    {!!done&&<Text style={{fontSize:14,fontWeight:'600',color:tone.greenText}}>✓ {done}</Text>}
     {preview?<><Image accessibilityLabel={ru?'Фото чека':'Receipt photo'} source={{uri:preview}} resizeMode="contain" style={{width:'100%',height:460,borderRadius:12,backgroundColor:'#f4f7f5'}}/>
       <View style={{flexDirection:'row',justifyContent:'center',flexWrap:'wrap'}}><BigButton kind="link" label={ru?'Скрыть оригинал':'Hide the original'} onPress={()=>setPreview('')}/><BigButton kind="link" disabled={busy} label={ru?'Скачать оригинал':'Download original'} onPress={()=>void original(true)}/></View></>
       :<BigButton kind="plain" disabled={busy} label={ru?'Открыть оригинал':'Open the original'} onPress={()=>void original(false)}/>}
@@ -143,18 +164,14 @@ export function ReceiptSheet({start,user,accounts,ru,onClose,onSaved,onExpired}:
     {result?.twin&&!saved&&<><Attention text={ru?`Похоже, эта запчасть уже пришла из CRM: ${result.twin}`:`This part seems to be in the CRM already: ${result.twin}`}/><BigButton kind="plain" disabled={busy} label={ru?'Да, уже есть — не добавлять':'Yes, already there — do not add'} onPress={()=>void hide()}/></>}
     {saved?<>
       <Text style={{fontSize:15,fontWeight:'600',color:tone.greenText}}>{ru?'✓ Сохранён в расходах':'✓ Saved in expenses'}</Text>
-      {ready.home.kind==='personal'&&ready.home.writable&&ready.row.review?<><Text style={type.h2}>{ru?'Поменять категорию':'Change the category'}</Text>
+      {ready.home.kind==='personal'&&ready.home.writable&&ready.row.review?<><Text style={type.h2}>{ru?'Одна категория на весь чек':'One category for the whole receipt'}</Text>
         {business&&<CategoryPicker all options={quickBusinessCategories} selected={null} disabled={busy} onPick={id=>void recategorize(id)} ru={ru}/>}<Text style={type.small}>{ru?'Личные категории':'Personal categories'}</Text><CategoryPicker options={quickPersonalCategories} selected={null} disabled={busy} onPick={id=>void recategorize(id)} ru={ru}/></>
         :<Text style={type.small}>{ru?'Категорию можно поменять во вкладке «Бизнес»: нажмите на этот расход.':'To change the category, tap this expense in Business.'}</Text>}
     </>:<>
       {!!business&&<View style={{flexDirection:'row',alignItems:'center',gap:12,backgroundColor:'#f4f7f5',borderRadius:14,padding:14}}><View style={{flex:1}}><Text style={type.strong}>{ru?'Расход бизнеса':'Business expense'}</Text><Text style={type.small}>{work?(facts?(ru?`войдёт в отчёт ${facts.date.slice(0,4)} года`:`goes into the ${facts.date.slice(0,4)} report`):(ru?'войдёт в отчёт для бухгалтера':'goes into the accountant report')):(ru?'сейчас: личная покупка':'now: a personal purchase')}</Text></View>
         <Switch accessibilityLabel={ru?'Расход бизнеса':'Business expense'} value={work} disabled={busy} trackColor={{true:tone.green,false:'#c9d6cf'}} onValueChange={value=>{setWork(value);setSingle(null);setSplit(false);setCategories([]);}}/></View>}
       {!split&&<><Text style={type.h2}>{ru?'Категория':'Category'}</Text><CategoryPicker key={work?'business':'personal'} all={work} options={options} selected={single} disabled={busy} onPick={setSingle} ru={ru}/></>}
-      {!!facts&&facts.items.length>1&&(split?<View style={{gap:4}}><Text style={type.h2}>{ru?'Категория каждой позиции':'Category of each item'}</Text>{facts.items.map((row,i)=><View key={i} style={{borderBottomWidth:1,borderColor:tone.line}}>
-          <Tap label={`${row.description}, ${dollars(row.cents!)}, ${categoryTitle(list[i],ru)}`} onPress={()=>setItem(item===i?null:i)} style={{minHeight:52,paddingVertical:8,flexDirection:'row',gap:10,alignItems:'center'}}><View style={{flex:1}}><Text style={type.body}>{row.description}</Text><Text style={[type.small,{color:list[i]?tone.greenText:tone.amber}]}>{categoryTitle(list[i],ru)}</Text></View><Text style={type.strong}>{dollars(row.cents!)}</Text></Tap>
-          {item===i&&<View style={{gap:8,paddingBottom:12}}>{business&&<CategoryPicker options={quickBusinessCategories} all selected={list[i]} onPick={id=>chooseItem(i,id)} ru={ru}/>}<Text style={type.small}>{ru?'Личное':'Personal'}</Text><CategoryPicker options={quickPersonalCategories} selected={list[i]} onPick={id=>chooseItem(i,id)} ru={ru}/></View>}</View>)}
-          <BigButton kind="link" label={ru?'Одна категория на весь чек':'One category for everything'} onPress={()=>{setSplit(false);setCategories([]);}}/></View>
-        :<BigButton kind="link" label={ru?`Разные категории для позиций (${facts.items.length})`:`Different categories per item (${facts.items.length})`} onPress={()=>{setCategories(facts!.items.map(()=>single));setSplit(true);}}/>)}
+      {split&&<BigButton kind="link" label={ru?'Одна категория на весь чек':'One category for everything'} onPress={()=>{setSplit(false);setCategories([]);setItem(null);}}/>}
       {!!facts&&(match&&paidFrom?<Text style={{fontSize:14,fontWeight:'600',color:tone.greenText}}>✓ {match.row.pending?(ru?'Оплата ожидает банк':'Payment pending at the bank'):(ru?'Нашли оплату':'Payment found')}: {paidFrom.name}, {dayTitle(match.row.paid_on,today,ru)}, {dollars(match.row.cents)}</Text>
         :routed?<Text style={type.small}>{ru?'Оплачено картой счёта':'Paid with the card of'}: {routed.name}</Text>
         :!result?<Text style={type.small}>{ru?'Ищем оплату в банке…':'Looking for the bank payment…'}</Text>
