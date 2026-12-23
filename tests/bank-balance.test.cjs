@@ -1,6 +1,6 @@
 const {test}=require('node:test');
 const assert=require('node:assert/strict');
-const {balanceView,parseBalance}=require('../.test-build/src/domain/bank-balance.js');
+const {balanceView,parseBalance,pendingOut}=require('../.test-build/src/domain/bank-balance.js');
 const {requestBalance,readBalance,saveBalance}=require('../.test-build/worker/personal-banks.js');
 const env={PLAID_ENVIRONMENT:'sandbox',PLAID_CLIENT_ID:'synthetic',PLAID_SECRET:'synthetic'};
 const feedA='11111111-1111-4111-8111-111111111111',feedB='22222222-2222-4222-8222-222222222222';
@@ -14,7 +14,8 @@ function plaid(routes){
 const store=(objects={})=>({objects,puts:[],async get(key){return key in this.objects?{text:async()=>this.objects[key]}:null;},async put(key,value){this.puts.push(key);this.objects[key]=value;}});
 
 test('a bank account shows the money available now and the balance when they differ',()=>{
- assert.deepEqual(balanceView(saved()),{kind:'money',main:115050n,mainLabel:'available',other:{label:'onAccount',cents:120000n},asOf:'2026-12-23T14:10:00.000Z'});
+ const now=Date.parse('2026-12-23T15:00:00Z');
+ assert.deepEqual(balanceView(saved(),now),{kind:'money',main:115050n,mainLabel:'available',other:{label:'onAccount',cents:120000n},asOf:'2026-12-23T14:10:00.000Z',stale:false,failing:false});
  assert.deepEqual(balanceView(saved({available_cents:'120000'})).other,null);
  const noAvailable=balanceView(saved({available_cents:null,bank_updated_at:null}));
  assert.equal(noAvailable.mainLabel,'balance');assert.equal(noAvailable.main,120000n);assert.equal(noAvailable.asOf,'2026-12-23T14:15:00.000Z');
@@ -29,14 +30,15 @@ test('saved balances that are malformed are ignored',()=>{
  assert.equal(parseBalance(saved({current_cents:null,available_cents:null})),null);
  assert.equal(parseBalance(saved({checked_at:'never'})),null);
  assert.equal(parseBalance(saved({mask:''})),null);
- assert.deepEqual(parseBalance(saved()),saved());
+ assert.deepEqual(parseBalance(saved()),{...saved(),bank_failed_at:null,pending_out_cents:null});
+ assert.equal(parseBalance(saved({pending_out_cents:'531'})).pending_out_cents,null,'held payments are never positive');
 });
 test('the balance comes from the free cached Plaid read with exact cents and the last bank update time',async()=>{
  const {calls,fetcher}=plaid({'/accounts/get':{accounts:[{account_id:'other',mask:'1111',type:'depository',balances:{current:1,available:1,iso_currency_code:'USD'}},
   {account_id:'checking',mask:'5599',type:'depository',balances:{current:1200,available:1150.5,limit:null,iso_currency_code:'USD'}}]},
   '/item/get':{status:{transactions:{last_successful_update:'2026-12-23T14:10:00Z'}}}});
  const balance=await requestBalance(env,connection,fetcher,()=>new Date('2026-12-23T14:15:00Z'));
- assert.deepEqual(balance,saved());
+ assert.deepEqual(balance,{...saved(),bank_failed_at:null});
  assert.deepEqual(calls.map(c=>c.path),['/accounts/get','/item/get'],'never the paid real-time balance endpoint');
  assert.deepEqual(calls[0].body.options,{account_ids:['checking']});
 });
@@ -60,7 +62,7 @@ test('saving a balance never throws, and a failed read keeps the last saved one'
 test('a balance is shown only when exactly one saved account has those last digits',async()=>{
  const connections=JSON.stringify([{feed:feedA,access_token:'a',account_id:'a'},{feed:feedB,access_token:'b',account_id:'b'}]);
  const both=store({[`bank-balances/v1/${feedA}.json`]:JSON.stringify(saved()),[`bank-balances/v1/${feedB}.json`]:JSON.stringify(saved({mask:'0280',current_cents:'1'}))});
- assert.deepEqual(await readBalance({PLAID_PERSONAL_CONNECTIONS:connections},both,'5599'),saved());
+ assert.equal((await readBalance({PLAID_PERSONAL_CONNECTIONS:connections},both,'5599')).current_cents,'120000');
  assert.equal((await readBalance({PLAID_PERSONAL_CONNECTIONS:connections},both,'0280')).current_cents,'1');
  assert.equal(await readBalance({PLAID_PERSONAL_CONNECTIONS:connections},both,'9999'),null);
  assert.equal(await readBalance({PLAID_PERSONAL_CONNECTIONS:connections},both,null),null);
@@ -70,4 +72,23 @@ test('a balance is shown only when exactly one saved account has those last digi
  assert.equal(await readBalance({PLAID_PERSONAL_CONNECTIONS:connections},half,'5599'),null,'until every account has a saved balance');
  assert.equal(await readBalance({PLAID_PERSONAL_CONNECTIONS:'not json'},both,'5599'),null);
  assert.equal(await readBalance({},both,'5599'),null);
+});
+test('when Plaid copies the balance into "available", held payments are taken off, as the bank does',()=>{
+ // Old National 0190 on Dec 23: bank shows available $352.45, current $357.76, with one $5.31 payment still held.
+ const onb=saved({mask:'0190',current_cents:'35776',available_cents:'35776'});
+ assert.equal(balanceView(onb).main,35776n,'nothing held, nothing to take off');
+ const held=balanceView({...onb,pending_out_cents:String(pendingOut([{cents:'-531',pending:true},{cents:'-1200',pending:false},{cents:'5000',pending:true}]))});
+ assert.deepEqual([held.main,held.mainLabel,held.other],[35245n,'available',{label:'onAccount',cents:35776n}]);
+ const none=balanceView(saved({available_cents:null,pending_out_cents:'-531'}));
+ assert.equal(none.main,119469n);assert.equal(none.mainLabel,'available');
+ assert.equal(balanceView(saved({available_cents:null})).mainLabel,'balance','a copy of the balance is never called available');
+ assert.equal(balanceView(saved({pending_out_cents:'-531'})).main,115050n,'a real available figure from Plaid is kept as it is');
+ assert.equal(balanceView(saved({type:'credit',current_cents:'1000',available_cents:'1000',pending_out_cents:'-531'})).main,1000n,'cards still show the debt');
+});
+test('an old or failing bank update is flagged',()=>{
+ const at=Date.parse('2026-12-23T14:10:00Z');
+ assert.equal(balanceView(saved(),at+29*3600e3).stale,false);
+ assert.equal(balanceView(saved(),at+31*3600e3).stale,true);
+ assert.equal(balanceView(saved({bank_failed_at:'2026-12-23T16:00:00Z'}),at).failing,true);
+ assert.equal(balanceView(saved({bank_failed_at:'2026-12-22T16:00:00Z'}),at).failing,false);
 });
