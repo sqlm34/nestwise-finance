@@ -19,6 +19,7 @@ import {receiptApi,type ReceiptEnv} from './receipts';
 import {nativeAppOrigin,trustedNativeOrigin} from './auth-origins';
 import {productionReady} from './production-policy';
 import {readBalance,type BalanceStore,type BankEnv} from './personal-banks';
+import {pendingOut} from '../src/domain/bank-balance';
 
 export type UserEnv = DocumentEnv & ReceiptEnv & Pick<BankEnv,'PLAID_PERSONAL_CONNECTIONS'> & {
   CRM_LABEL_SOURCE?:{fetch(input:string,init?:RequestInit):Promise<Response>};
@@ -142,7 +143,14 @@ export async function userApi(request: Request, env: UserEnv,
     if(personalRoute&&personalMatch)return finish(await personalDocumentApi(personalUpload?request:safeRequest,env,db,subject,personalMatch[1],personalMatch[2],personalMatch[3],personalMatch[4]?.toLowerCase(),personalMatch[5]));
     if(bankMatch){const period=parsePeriodParams(url.searchParams),feed=await db.readBankFeed(subject,bankMatch[1],bankMatch[2],period.from,period.to) as {connection?:{mask?:string}|null};
       // The balance is added only after the database has allowed this account.
-      return finish(response({...feed,balance:feed?.connection?await readBalance(env,env.STATEMENTS as unknown as BalanceStore|undefined,feed.connection.mask):null}));}
+      let balance=feed?.connection?await readBalance(env,env.STATEMENTS as unknown as BalanceStore|undefined,feed.connection.mask):null;
+      if(balance&&balance.type!=='credit'&&balance.type!=='loan'&&(balance.available_cents===null||balance.available_cents===balance.current_cents)){
+        // Plaid gave no separate spendable figure: add the payments this account is still waiting on, from its own rows.
+        const day=86_400_000,from=new Date(Date.now()-30*day).toISOString().slice(0,10),to=new Date(Date.now()+day).toISOString().slice(0,10);
+        const recent=await db.readBankFeed(subject,bankMatch[1],bankMatch[2],from,to) as {rows?:{cents:string;pending:boolean}[]};
+        balance={...balance,pending_out_cents:String(pendingOut(Array.isArray(recent?.rows)?recent.rows:[]))};
+      }
+      return finish(response({...feed,balance}));}
     if(crmMatch)return finish(response(crmStatus(await db.userCrmStatus(subject,crmMatch[1],crmMatch[2]),env)));
     if(receiptRoute&&receiptMatch)return finish(await receiptApi(receiptUpload?request:safeRequest,env,db,subject,receiptMatch[1],receiptMatch[2],receiptMatch[3]?.toLowerCase(),receiptMatch[4]));
     if(purchaseMatch){

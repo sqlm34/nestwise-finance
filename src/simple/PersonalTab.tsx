@@ -32,7 +32,7 @@ function AccountBalance({account,data,ru,big}:{account:MoneyAccount;data:Persona
     {view?<Text numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.6} style={big?type.big:{fontSize:24,fontWeight:'800',letterSpacing:-0.6,fontVariant:['tabular-nums'],color:view.kind==='card'?tone.ink:view.main<0n?tone.red:tone.ink}}>{amount}</Text>
       :<Text style={type.small}>{note}</Text>}
     {!!other&&<Text style={type.small}>{other}</Text>}
-    {view&&<Text style={type.small}>{ru?'По данным банка на':'Per the bank as of'} {localShortDateTime(view.asOf,locale)}</Text>}
+    {view&&<Text style={[type.small,view.stale||view.failing?{color:tone.amber,fontWeight:'600'}:null]}>{ru?'По данным банка на':'Per the bank as of'} {localShortDateTime(view.asOf,locale)}{view.failing?(ru?'. Последняя попытка получить данные из банка не удалась, сумма может быть старой.':'. The last try to get data from the bank failed, the amount may be out of date.'):view.stale?(ru?'. Банк давно не присылал новых данных, сумма может быть старой.':'. The bank has not sent new data for a while, the amount may be out of date.'):''}</Text>}
   </View>;
 }
 export function PersonalTab({accounts,all,ru,onReceipt,onExpired}:{accounts:MoneyAccount[];all:MoneyAccount[];ru:boolean;onReceipt:(row:InboxRow)=>void;onExpired:()=>void}){

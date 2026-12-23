@@ -41,10 +41,10 @@ export async function requestBalance(env:BankEnv,connection:Connection,fetcher:t
   available_cents:exactCents(account.balances.available),limit_cents:exactCents(account.balances.limit)};
  if(balance.current_cents===null&&balance.available_cents===null)throw Error('invalid_bank_balance');
  // When Plaid last reached the bank; a failure here only loses the time, never the balance.
- let updated:string|null=null;
- try{const item=await plaidPost(env,'/item/get',{access_token:connection.access_token},fetcher) as {status?:{transactions?:{last_successful_update?:unknown}|null}|null};
-  updated=isoTime(item.status?.transactions?.last_successful_update);}catch{/* The check time is shown instead. */}
- return {...balance,bank_updated_at:updated,checked_at:now().toISOString()};
+ let updated:string|null=null,failed:string|null=null;
+ try{const item=await plaidPost(env,'/item/get',{access_token:connection.access_token},fetcher) as {status?:{transactions?:{last_successful_update?:unknown;last_failed_update?:unknown}|null}|null};
+  updated=isoTime(item.status?.transactions?.last_successful_update);failed=isoTime(item.status?.transactions?.last_failed_update);}catch{/* The check time is shown instead. */}
+ return {...balance,bank_updated_at:updated,bank_failed_at:failed,checked_at:now().toISOString()};
 }
 /**
  * The balance for the account the caller was just allowed to read. The feed table is closed to the API,
