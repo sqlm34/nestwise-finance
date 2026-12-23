@@ -8,12 +8,13 @@ import {ReceiptOutbox} from './ReceiptOutbox';
 import {receiptQueueStore} from '../storage/receipt-queue';
 import {PersonalReceiptDetails} from './PersonalReceiptDetails';
 import {PersonalReceiptPosting} from './PersonalReceiptPosting';
-import React,{useCallback,useEffect,useMemo,useRef,useState} from 'react';
+import React,{useCallback,useEffect,useEffectEvent,useMemo,useRef,useState} from 'react';
 import {useBackStep} from '../back-navigation';
 import {Image,Platform,Text,TextInput,View} from 'react-native';
 import {randomUUID} from 'expo-crypto';
 import {apiURL,authenticatedFetch,authenticatedPost,authenticatedUpload} from '../auth/client';
 import {captureReceipt,readReceiptFile,saveReceiptOriginal,type ReceiptFile} from '../receipt-file';
+import {receiptHandoff} from '../receipt-handoff';
 import {parseReceipt,type ReceiptData} from '../domain/receipt';
 import {cents} from '../domain/money';
 import {ReceiptPosting} from './ReceiptPosting';
@@ -27,7 +28,7 @@ const empty=():ReceiptData=>({supplier:'',date:'',currency:'USD',items:[],tax_ce
 const moneyFields=['tax_cents','tip_cents','shipping_cents','discount_cents','total_cents'] as const;
 const moneyLabels={tax_cents:['Tax','Налог'],tip_cents:['Tip','Чаевые'],shipping_cents:['Shipping','Доставка'],discount_cents:['Discount','Скидка'],total_cents:['Total','Итого']} as const;
 const decimal=(v:string|null)=>v===null?'':`${BigInt(v)/100n}.${(BigInt(v)%100n).toString().padStart(2,'0')}`;
-export function AccountReceipts({user,workspace,account,business,personal=false,canWrite,onSessionExpired,onRouted}:{onRouted:(target:Selection)=>void;user:string;workspace:string;account:string;business:boolean;personal?:boolean;canWrite:boolean;onSessionExpired:()=>void}){
+export function AccountReceipts({user,workspace,account,business,personal=false,canWrite,onSessionExpired,onRouted,handoffTick=0}:{handoffTick?:number;onRouted:(target:Selection)=>void;user:string;workspace:string;account:string;business:boolean;personal?:boolean;canWrite:boolean;onSessionExpired:()=>void}){
   const {locale}=useApp(),ru=locale==='ru';
   const queueScope=useMemo(()=>({origin:apiURL,user,workspace,account}),[user,workspace,account]);
   const [rows,setRows]=useState<Receipt[]>([]),[revision,setRevision]=useState(0),[selected,setSelected]=useState<Receipt|null>(null);
@@ -86,6 +87,8 @@ export function AccountReceipts({user,workspace,account,business,personal=false,
     if(!alive.current)return;open(values[0]);setUpload(null);setBefore(null);setRevision(v=>v+1);
     await processPersonal(values[0]);
   }
+  const openHandoff=useEffectEvent(()=>{if(!canWrite)return;const file=receiptHandoff.take({user,workspace,account});if(file){setSelected(null);void action(()=>acceptFile(file));}});
+  useEffect(()=>{const timer=setTimeout(openHandoff,0);return()=>clearTimeout(timer);},[handoffTick]);
   return <Card><Text accessibilityRole="header" style={styles.h2}>{ru?'Чеки и документы':'Receipts and documents'}</Text>
     <Notice text={ru?'Загрузка и сохранение проверенных данных не создают расход. Подтверждайте оплату только если она ещё не учтена в CRM или журнале.':'Uploading and saving reviewed details do not book an expense. Confirm payment only if it is not already recorded in CRM or the journal.'}/>
     {!!error&&<Notice error text={error}/>}

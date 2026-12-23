@@ -4,6 +4,7 @@ import {BrandMark} from './BrandMark';
 import {AccountChoices} from './AccountChoices';
 import {accountChoices} from '../domain/account-choices';
 import {CrmConnectionStatus} from './CrmConnectionStatus';
+import {QuickReceiptButton} from './QuickReceiptButton';
 import React,{useRef,useState} from 'react';
 import {Modal,Platform,Pressable,RefreshControl,ScrollView,Text,View,useWindowDimensions} from 'react-native';
 import {SafeAreaView} from 'react-native-safe-area-context';
@@ -12,12 +13,12 @@ import {useApp} from '../state';
 import {Button,NavigationItem,colors,styles,Badge} from './ui';
 import type {Access,Selection} from '../domain/live-navigation';
 
-export function LiveShell({children,access,selected,title,navigation,onSelect,onSignOut,busy,pullToRefresh}:{
+export function LiveShell({children,access,selected,title,navigation,onSelect,onSignOut,busy,pullToRefresh,quickReceipt}:{
  children:React.ReactNode;access:Access|null;selected:Selection|null;title:string;
- navigation:(close:()=>void)=>React.ReactNode;onSelect:(value:Selection)=>void;onSignOut:()=>void;onAccounts:()=>void;busy:boolean;pullToRefresh?:boolean;
+ navigation:(close:()=>void)=>React.ReactNode;onSelect:(value:Selection)=>void;onSignOut:()=>void;onAccounts:()=>void;busy:boolean;pullToRefresh?:boolean;quickReceipt?:{label:string;busy:boolean;onPress:()=>void}|null;
 }){
  const {locale,setLocale,t}=useApp();const {width}=useWindowDimensions();
- const [menu,setMenu]=useState(false);const [accounts,setAccounts]=useState(false);const wide=width>720;
+ const [menu,setMenu]=useState(false);const [accounts,setAccounts]=useState(false);const wide=width>720;const quick=!wide&&!!access&&!!selected&&!!quickReceipt;
  const [refreshScope]=useState(createScreenRefresh);
  const [refreshing,setRefreshing]=useState(false);
  const refreshingRef=useRef(false);
@@ -53,7 +54,7 @@ export function LiveShell({children,access,selected,title,navigation,onSelect,on
     </View>
     <ScrollView refreshControl={Platform.OS==='android'?<RefreshControl
       enabled={!!pullToRefresh}
-      refreshing={refreshing} onRefresh={()=>void refresh()} colors={[colors.green]} />:undefined} keyboardShouldPersistTaps="handled" contentContainerStyle={{paddingHorizontal:wide?32:14,paddingTop:wide?27:20,gap:17,maxWidth:1330,width:'100%',alignSelf:'center',paddingBottom:75}}>
+      refreshing={refreshing} onRefresh={()=>void refresh()} colors={[colors.green]} />:undefined} keyboardShouldPersistTaps="handled" contentContainerStyle={{paddingHorizontal:wide?32:14,paddingTop:wide?27:20,gap:17,maxWidth:1330,width:'100%',alignSelf:'center',paddingBottom:quick?110:75}}>
      <View style={{gap:3}}><Text style={styles.muted}>{locale==='ru'?'Финансовое пространство':'Financial workspace'}</Text>
       <Text accessibilityRole="header" style={[styles.title,{fontSize:wide?30:24,letterSpacing:-1.1,marginBottom:4}]}>{title}</Text>
       <Text style={styles.muted}>{locale==='ru'?'Единая финансовая система':'Finance that stays in sync'}</Text>
@@ -62,6 +63,7 @@ export function LiveShell({children,access,selected,title,navigation,onSelect,on
      {selected&&space?.kind==='business'&&<CrmConnectionStatus key={`${selected.workspace}:${selected.account}`} workspace={selected.workspace} account={selected.account}/>}
      {children}
     </ScrollView>
+    {quick&&quickReceipt&&<QuickReceiptButton label={quickReceipt.label} disabled={busy||quickReceipt.busy} onPress={quickReceipt.onPress}/>}
    </View>
   </View>
   <Modal visible={accounts} transparent animationType="fade" onRequestClose={()=>setAccounts(false)}>
