@@ -57,7 +57,8 @@
     "worker:staging": "wrangler deploy --env staging",
     "db:migrate": "node scripts/migrate.cjs",
     "demo:ledger": "tsc -p tsconfig.test.json && node scripts/ledger-demo.cjs",
-    "demo:auth": "tsc -p tsconfig.test.json && node scripts/auth-demo.cjs"
+    "demo:auth": "tsc -p tsconfig.test.json && node scripts/auth-demo.cjs",
+    "demo:simple": "tsc -p tsconfig.test.json && node scripts/simple-demo.cjs"
   },
   "engines": {
     "node": ">=24.3.0 <25"

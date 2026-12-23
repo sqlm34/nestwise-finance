@@ -24,7 +24,7 @@ export async function readReceiptFile(pdfOnly=false){
 }
 export async function captureReceipt(recover=false):Promise<ReceiptFile|null>{
   if(!recover&&Platform.OS!=='web'&&!(await ImagePicker.requestCameraPermissionsAsync()).granted)throw new Error('camera_permission');
-  const result=recover?await ImagePicker.getPendingResultAsync():await ImagePicker.launchCameraAsync({mediaTypes:['images'],allowsEditing:false,quality:1,exif:false});
+  const result=recover?await ImagePicker.getPendingResultAsync():await ImagePicker.launchCameraAsync({mediaTypes:['images'],allowsEditing:false,quality:0.7,exif:false});
   if(!result)return null;
   if('code' in result)throw new Error('camera_failed');
   if(result.canceled)return null;

@@ -13,7 +13,7 @@ export function OperationRecovery({user,workspace,account,onOpen}:{user:string;w
   operationDraftStore.read({origin:apiURL,user,workspace,account}).then(draft=>{if(active)setResult({draft,failed:false});}).catch(()=>{if(active)setResult({draft:null,failed:true});});
   return()=>{active=false;};
  },[user,workspace,account,revision]);
- if(!result||(!result.draft&&!result.failed&&!offline))return null;
+ if(!result||(!result.draft&&!result.failed))return null;
  return <Card><Text accessibilityRole="header" style={styles.h2}>{ru?'Требует внимания':'Needs attention'}</Text>
   {offline&&<Notice text={ru?'Нет сети. Отправка операций приостановлена; подготовленный черновик остаётся на устройстве.':'Offline. Submission is paused; a prepared draft remains on this device.'}/>}
   {result.failed?<Notice error text={ru?'Не удалось проверить локальный черновик. Не создавайте повторную запись, пока не восстановлено хранилище.':'Could not check the local draft. Restore storage before entering a replacement transaction.'}/>:result.draft&&<>
