@@ -6,7 +6,9 @@ import {addDays,dayDistance,type FeedRow} from './simple-finance';
 
 export type Place={workspace:string;account:string};
 export type StoredReceipt={hash:string;mime:string;archived:boolean;created_at:string;operation_id:string|null;review:{id:string;revision:number;data:ReceiptData}|null};
-export type InboxRow=StoredReceipt&Place&{kind:'business'|'personal'|'family';posted:boolean;business:boolean};
+export type InboxRow=StoredReceipt&Place&{kind:'business'|'personal'|'family';posted:boolean;business:boolean;
+  /** Saved categories per item, when the app knows them (personal expenses). */
+  categories?:(string|null)[]|null};
 export const samePlace=(a:Place,b:Place)=>a.account===b.account&&a.workspace===b.workspace;
 
 /** The same photo may be stored in two accounts after routing. Prefer the saved expense, then the newest copy. */
