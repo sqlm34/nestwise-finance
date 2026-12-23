@@ -34,7 +34,7 @@ function validateConfiguration({worker, eas, nodeVersion, migrations}) {
   requireCondition(eas.build?.production?.distribution === 'internal' && eas.build?.production?.android?.buildType === 'apk'
     && eas.build?.production?.environment === 'production', 'production: expected an internal APK in the production EAS environment');
   // Owner approved invitation-only web activation on 2026-10-25.
-  // Owner separately approved production OCR on 2026-10-25; CRM stays off.
+  // Owner separately approved production OCR on 2026-10-25.
   const production = worker.env?.production;
   requireCondition(production?.workers_dev === false && !production?.route &&
     JSON.stringify(production?.routes) === JSON.stringify([{pattern:'nestwise.universestitch.com',custom_domain:true}]),
@@ -45,8 +45,13 @@ function validateConfiguration({worker, eas, nodeVersion, migrations}) {
     production?.vars?.AUTH_WEB_ORIGIN === production?.vars?.AUTH_BASE_URL &&
     eas.build?.production?.env?.EXPO_PUBLIC_API_URL === production?.vars?.AUTH_BASE_URL,
     'production: browser, authentication and APK origins differ');
-  requireCondition(production?.vars?.FINANCIAL_INGESTION_ENABLED === 'false' &&
-    !production?.vars?.PRODUCTION_CRM_APPROVED, 'production: CRM requires separate approved activation');
+  // The owner activated CRM delivery to production; the live Worker runs with these
+  // values and the 15-minute schedule, so a deploy from this file must keep them.
+  requireCondition(production?.vars?.FINANCIAL_INGESTION_ENABLED === 'true' &&
+    production?.vars?.PRODUCTION_CRM_APPROVED === 'confirmed-account-mapping-v1',
+    'production: CRM intake must stay enabled with the approved account mapping');
+  requireCondition(JSON.stringify(production?.triggers?.crons) === JSON.stringify(['*/15 * * * *']),
+    'production: the 15-minute CRM and bank sync schedule is missing');
   requireCondition(production?.vars?.NESTWISE_OCR_ENABLED === 'true' && production?.vars?.NESTWISE_OCR_MODEL === 'gpt-6-luna',
     'production: expected the approved receipt OCR model');
   requireCondition(migrations.length > 0, 'No migrations found');
